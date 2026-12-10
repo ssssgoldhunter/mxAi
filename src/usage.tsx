@@ -31,7 +31,10 @@ export function WindowQuota({ label, window }: { label: string; window: QuotaWin
   return <div className={`plan-window ${percent === 0 ? "spent" : percent != null && percent <= 20 ? "low" : ""}`}>
     <div><span>{label}</span><strong>{percent == null ? "—" : `${percent.toLocaleString("zh-CN", { maximumFractionDigits: 1 })}%`}</strong></div>
     {percent != null && <progress max={100} value={percent} aria-label={label} />}
-    {window?.reset_at && <small>重置 <QuotaTime at={window.reset_at} withDate /></small>}
+    <small>重置 {window?.reset_at
+      ? <QuotaTime at={window.reset_at} withDate />
+      : <span title="服务商未返回重置时间">—</span>}
+    </small>
   </div>;
 }
 
