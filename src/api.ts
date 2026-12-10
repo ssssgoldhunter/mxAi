@@ -1,0 +1,278 @@
+import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
+
+export type EngineState = "stopped" | "starting" | "running";
+
+export interface InstanceStatus {
+  model_id: string;
+  alias: string;
+  port: number;
+  pid: number;
+  state: "starting" | "running" | "stopping";
+  rss_mb: number;
+  idle_ttl_seconds: number;
+  idle_remaining_seconds: number | null;
+  enable_thinking: boolean;
+  context_length: number;
+  active_requests: number;
+}
+export interface InstanceAlert { model_id: string; alias: string; reason: string }
+
+export interface Status {
+  state: EngineState;
+  active_model: string;
+  active_alias: string;
+  pid: number | null;
+  rss_mb: number;
+  system_total_memory_mb: number;
+  system_used_memory_mb: number;
+  system_active_memory_mb: number;
+  memory_limit_mb: number;
+  instances: InstanceStatus[];
+  system_cpu_usage_percent: number;
+  idle_ttl_seconds: number;
+  idle_remaining_seconds: number | null;
+  active_requests: number;
+}
+
+export interface Model {
+  relative_path: string;
+  absolute_path: string;
+  found_shards: number;
+  alias: string;
+  size_bytes: number;
+  size_gb: number;
+  shard_count: number;
+}
+
+export interface Preset {
+  alias: string;
+  ngl: number;
+  ctx_size: number;
+  parallel: number;
+  flash_attn: boolean | null;
+  ctk: string;
+  ctv: string;
+  jinja: boolean;
+  context_length?: number | null;
+  max_tokens?: number | null;
+  cache_type_k?: string | null;
+  cache_type_v?: string | null;
+  enable_thinking?: boolean;
+  vision?: boolean;
+  mmproj_path?: string | null;
+  idle_ttl_seconds?: number | null;
+  mlock?: boolean;
+  auto_restart?: boolean;
+}
+
+export interface Source {
+  id: string;
+  name: string;
+  base_url: string;
+  api_key: string;
+  enabled: boolean;
+}
+
+export interface RemoteNode extends Source { admin_token: string }
+export type Protocol = "openai" | "anthropic";
+export interface CloudProvider extends Source {
+  models: string[];
+  protocol: Protocol;
+  preset_id: string | null;
+  quota_endpoint: string | null;
+}
+
+export type UsageRange = "today" | "7d" | "30d";
+export interface QuotaWindow { remaining_percent: number; reset_at: string | null }
+export interface CodingPlanQuota {
+  five_hours: QuotaWindow | null;
+  weekly: QuotaWindow | null;
+  updated_at: string | null;
+  message: string | null;
+}
+
+export interface ProviderQuotaSnapshot {
+  provider_id: string;
+  status: "ok" | "unsupported" | "error";
+  balance_display: string | null;
+  balance_kind: "available" | "limit" | null;
+  currency: string | null;
+  is_available: boolean | null;
+  balance_infos: { currency: string; total_balance: string; granted_balance: string | null; topped_up_balance: string | null }[];
+  rpm_limit: number | null;
+  rpm_remaining: number | null;
+  tpm_limit: number | null;
+  tpm_remaining: number | null;
+  rpm_reset_at: string | null;
+  tpm_reset_at: string | null;
+  reset_at: string | null;
+  rate_updated_at: string | null;
+  rate_model: string | null;
+  updated_at: string | null;
+  message: string | null;
+  coding_plan: CodingPlanQuota | null;
+  summary_badge: string;
+  health_level: "ok" | "warn" | "low";
+}
+
+export interface ProviderUsage {
+  provider_id: string;
+  requests: number | null;
+  total_tokens: number | null;
+  models: { model: string; total_tokens: number }[];
+  error: string | null;
+}
+
+export interface UsageSummary { range: UsageRange; providers: ProviderUsage[] }
+
+export interface CloudPreset {
+  id: string;
+  name: string;
+  base_url: string;
+  protocol: Protocol;
+  recommended_models: string[];
+}
+
+export interface ModelRefresh { models: string[]; recommended: string[]; error: string | null }
+export interface LocalService { port: number; name: string; models: string[] }
+export interface DetectedService extends LocalService { online: boolean }
+
+export interface ModelOverride {
+  alias: string;
+  context_length: number | null;
+  max_tokens: number | null;
+  enable_thinking: boolean | null;
+  vision: boolean;
+  cache_type_k?: string | null;
+  cache_type_v?: string | null;
+  flash_attn?: boolean | null;
+  mmproj_path?: string | null;
+  enabled: boolean;
+}
+
+export const defaultOverride: ModelOverride = { alias: "", context_length: null, max_tokens: null, enable_thinking: null, vision: false, enabled: true };
+
+export interface ModelDetails extends Model {
+  file_name: string;
+  shards: { file_name: string; path: string; size_bytes: number }[];
+  gguf_version: number;
+  architecture: string | null;
+  model_name: string | null;
+  quantization: string | null;
+  context_length: number | null;
+  embedding_length: number | null;
+  block_count: number | null;
+  vocab_size: number | null;
+  configured_context_length: number;
+  estimated_kv_gb: number | null;
+  estimated_memory_gb: number;
+  elapsed_ms: number;
+}
+
+export interface Ports {
+  proxy_port: number;
+  llama_port: number;
+}
+
+export interface Config extends Ports {
+  running_ports: Ports;
+  lan_access: boolean;
+  lan_api_key: string | null;
+  active_model: string;
+  idle_ttl_seconds: number;
+  auto_load_on_startup: boolean;
+  presets: Record<string, Preset>;
+  remote_nodes: RemoteNode[];
+  cloud_providers: CloudProvider[];
+  local_services: LocalService[];
+  model_dirs: string[];
+  model_overrides: Record<string, ModelOverride>;
+}
+
+export type SettingsPatch = Partial<Pick<Config, "active_model" | "auto_load_on_startup" |
+  "idle_ttl_seconds" | "remote_nodes" | "cloud_providers" | "proxy_port" | "llama_port" | "model_dirs" | "lan_access" | "lan_api_key">> & {
+  preset?: [string, Preset];
+  local_runtime?: [string, { idle_ttl_seconds?: number; enable_thinking?: boolean }];
+  model_override?: [string, ModelOverride];
+  remove_local_service?: number;
+};
+
+export interface CatalogModel {
+  id: string;
+  name: string;
+  owned_by: "local" | "lan" | "cloud";
+  source_name: string;
+  context_length?: number | null;
+  vision: boolean;
+}
+
+export const commands = {
+  startupError: () => invoke<string | null>("get_startup_error"),
+  status: () => invoke<Status>("get_status"),
+  models: () => invoke<Model[]>("list_models"),
+  config: () => invoke<Config>("get_config"),
+  save: (update: SettingsPatch) => invoke<Config>("update_settings", { update }),
+  preview: (modelRelPath: string, preset: Preset) => invoke<string>("preview_model_command", { modelRelPath, preset }),
+  load: (modelId: string, force = false) => invoke<void>("start_local_model", { modelId, force }),
+  unload: (modelId: string) => invoke<void>("unload_local_model", { modelId }),
+  reload: (modelId: string) => invoke<void>("reload_local_model", { modelId }),
+  unloadAll: () => invoke<void>("unload_all_local_models"),
+  logs: () => invoke<string[]>("get_logs"),
+  clearLogs: () => invoke<void>("clear_logs"),
+  remoteStatus: (id: string) => invoke<RemoteStatus>("get_remote_status", { id }),
+  remoteModels: (id: string) => invoke<RemoteModel[] | { data: RemoteModel[] }>("get_remote_models", { id }),
+  remoteLoad: (id: string, modelRelPath: string) => invoke<void>("remote_load_model", { id, modelRelPath }),
+  remoteUnload: (id: string) => invoke<void>("remote_unload_model", { id }),
+  commonDirs: () => invoke<string[]>("detect_common_model_dirs"),
+  inspectModel: (path: string) => invoke<ModelDetails>("inspect_gguf_model", { path }),
+  localServices: () => invoke<DetectedService[]>("discover_local_services"),
+  registerService: (port: number) => invoke<Config>("register_local_service", { port }),
+  cloudPresets: () => invoke<CloudPreset[]>("get_cloud_presets"),
+  refreshProvider: (providerId: string) => invoke<ModelRefresh>("fetch_provider_models", { providerId }),
+  quotaSnapshots: () => invoke<ProviderQuotaSnapshot[]>("get_provider_quota_snapshots"),
+  queryQuota: (providerId: string) => invoke<ProviderQuotaSnapshot>("query_provider_quota", { providerId }),
+  queryAllQuotas: () => invoke<ProviderQuotaSnapshot[]>("query_all_provider_quotas"),
+  usage: (range: UsageRange) => invoke<UsageSummary>("get_usage_summary", { range }),
+  testCloud: (provider: CloudProvider) => invoke<string[]>("test_cloud_provider", { provider }),
+};
+
+export type RemoteModel = Partial<Model> & { id?: string };
+export type RemoteStatus = Partial<Status> & { cpu_usage_percent?: number; cpu_percent?: number; loaded_model?: string };
+
+export const labels: Record<EngineState, string> = { stopped: "休眠", starting: "加载中", running: "运行中" };
+export const fileName = (path: string) => path.split("/").at(-1) ?? path;
+export const formatGb = (amount: number) => `${amount.toFixed(amount >= 10 ? 1 : 2)} GB`;
+export const toError = (error: unknown) =>
+  typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+    ? error.message : String(error);
+export const gatewayUrl = (port: number) => `http://127.0.0.1:${port}/v1`;
+
+export async function catalog(port: number, signal?: AbortSignal): Promise<CatalogModel[]> {
+  const response = await fetch(`${gatewayUrl(port)}/models`, { signal });
+  if (!response.ok) throw new Error(`模型列表返回 HTTP ${response.status}`);
+  const data: { data: CatalogModel[] } = await response.json();
+  return data.data;
+}
+
+export function usePolling<T>(read: () => Promise<T>, interval: number) {
+  const [value, setValue] = useState<T>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let cancelled = false;
+    let timer: number;
+    async function poll() {
+      try {
+        const data = await read();
+        if (!cancelled) { setValue(data); setError(""); }
+      } catch (err) {
+        if (!cancelled) setError(toError(err));
+      } finally {
+        if (!cancelled) timer = window.setTimeout(poll, interval);
+      }
+    }
+    void poll();
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [read, interval]);
+  return { value, error };
+}
