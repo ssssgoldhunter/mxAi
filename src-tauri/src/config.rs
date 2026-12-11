@@ -10,6 +10,47 @@ pub const DEFAULT_MAX_TOKENS: u32 = 4096;
 
 const SETTINGS_PATH: &str = "/Users/limeng/workspaces/LocalAI/config/settings.yaml";
 const DEFAULT_MODEL: &str = "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf";
+pub const DEFAULT_SKILLS_DIR: &str = "/Users/limeng/workspaces/LocalAI/skills";
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct WebSearchConfig {
+    pub enabled: bool,
+    pub provider: String,
+    pub api_key: Option<String>,
+}
+
+impl Default for WebSearchConfig {
+    fn default() -> Self {
+        Self { enabled: true, provider: "duckduckgo".into(), api_key: None }
+    }
+}
+
+#[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
+#[serde(default)]
+pub struct McpServerConfig {
+    pub id: String,
+    pub name: String,
+    pub enabled: bool,
+    pub transport: String,
+    pub command: Option<String>,
+    pub args: Vec<String>,
+    pub env: BTreeMap<String, String>,
+    pub url: Option<String>,
+    pub headers: BTreeMap<String, String>,
+}
+
+#[derive(Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct AgentConfig {
+    pub max_steps: u32,
+}
+
+impl Default for AgentConfig {
+    fn default() -> Self {
+        Self { max_steps: 8 }
+    }
+}
 
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
@@ -31,6 +72,16 @@ pub struct Config {
     pub presets: BTreeMap<String, ModelPreset>,
     pub remote_nodes: Vec<RemoteNode>,
     pub cloud_providers: Vec<CloudProvider>,
+    #[serde(default = "default_skills_dir")]
+    pub skills_dir: Option<String>,
+    #[serde(default)]
+    pub active_skills: Vec<String>,
+    #[serde(default)]
+    pub web_search: WebSearchConfig,
+    #[serde(default)]
+    pub mcp_servers: Vec<McpServerConfig>,
+    #[serde(default)]
+    pub agent: AgentConfig,
     #[serde(default)]
     pub local_services: Vec<LocalService>,
     #[serde(default)]
@@ -203,10 +254,19 @@ impl Default for Config {
                 enabled: false,
             }],
             cloud_providers: Vec::new(),
+            skills_dir: default_skills_dir(),
+            active_skills: Vec::new(),
+            web_search: WebSearchConfig::default(),
+            mcp_servers: Vec::new(),
+            agent: AgentConfig::default(),
             local_services: Vec::new(),
             model_overrides: BTreeMap::new(),
         }
     }
+}
+
+fn default_skills_dir() -> Option<String> {
+    Some(DEFAULT_SKILLS_DIR.into())
 }
 
 impl Default for ModelPreset {

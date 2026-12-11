@@ -1,5 +1,5 @@
 {
   "identifier": "main",
   "windows": ["main"],
-  "permissions": ["core:default", "dialog:allow-open"]
+  "permissions": ["core:default", "core:window:allow-set-theme", "dialog:allow-open"]
 }

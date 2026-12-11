@@ -1,19 +1,37 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { ChevronRight, ImagePlus, MessagesSquare, RefreshCw, Send, Square, Trash2, X } from "lucide-react";
-import { catalog, gatewayUrl, toError, type CatalogModel } from "./api";
-import { Button, Empty, Head, Loading } from "./ui";
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { BookOpen, ChevronRight, FolderOpen, Globe, ImagePlus, MessagesSquare, Plug, RefreshCw, Send, Square, Trash2, X } from "lucide-react";
+import { catalog, commands, gatewayUrl, toError, type AgentStep, type CatalogModel } from "./api";
+import { Button, Disclosure, Empty, Head, Loading, Modal } from "./ui";
 
-type ImageAttachment = { url: string; name: string };
-type Message = { role: "user" | "assistant"; content: string; reasoning?: string; images?: ImageAttachment[] };
+type ImageAttachment = { file: File; url: string };
+type Message = { role: "user" | "assistant"; content: string; reasoning?: string; images?: ImageAttachment[]; steps?: AgentStep[] };
+type AgentOptions = { web: boolean; mcp: boolean; skills: boolean; run_id: string; workspace_ticket?: string };
+type WorkspaceConfirmation = { id: string; detail: string };
+const STREAM_RENDER_INTERVAL_MS = 50;
 
-function encodeImage(file: File) {
-  return new Promise<ImageAttachment>((resolve, reject) => {
+function dataUrl(file: File) {
+  return new Promise<string>((resolve, reject) => {
     const reader = new FileReader();
-    reader.onload = () => resolve({ url: String(reader.result), name: file.name || "粘贴的图片" });
+    reader.onload = () => resolve(String(reader.result));
     reader.onerror = () => reject(new Error("读取图片失败"));
     reader.readAsDataURL(file);
   });
 }
+
+async function chatBody(model: string, history: Message[], vision: boolean, agent?: AgentOptions) {
+  const messages = await Promise.all(history.map(async ({ role, content, images }) => ({
+    role,
+    content: vision && images?.length ? [
+      ...(content ? [{ type: "text", text: content }] : []),
+      ...await Promise.all(images.map(async ({ file }) => ({
+        type: "image_url", image_url: { url: await dataUrl(file) },
+      }))),
+    ] : content,
+  })));
+  return JSON.stringify({ model, messages, stream: true, mixai_agent: agent });
+}
+
 type Delta = { content?: string; reasoning_content?: string; reasoning?: string; thinking?: string };
 
 async function readEvents(response: Response, update: (delta: Delta) => void) {
@@ -50,7 +68,33 @@ async function readEvents(response: Response, update: (delta: Delta) => void) {
   }
 }
 
-export function Playground({ port, active }: { port: number; active: boolean }) {
+const ChatMessage = memo(function ChatMessage({ message, streaming }: { message: Message; streaming: boolean }) {
+  return <article className={`message ${message.role}`}>
+    <span className="speaker">{message.role === "user" ? "你" : "模型"}</span>
+    {!!message.steps?.length && <div className="agent-trace" aria-label="Agent 执行轨迹">
+      <div className="trace-heading"><Plug size={13} /> 工具调用 <strong>{message.steps.length}</strong></div>
+      {message.steps.map(step => {
+        const failed = !!step.result && typeof step.result === "object"
+          && ("error" in step.result || ("isError" in step.result && step.result.isError === true));
+        const state = step.status === "calling_tool" ? "执行中" : step.status === "cancelled" ? "已停止" : failed ? "失败" : "完成";
+        return <Disclosure key={`${step.step}:${step.call_id}`} label={<span className="trace-summary">
+          <code>{step.tool}</code><span data-error={failed}>{state}{step.elapsed_ms != null && ` · ${step.elapsed_ms} ms`}</span>
+        </span>} content={() => <>
+          <small>入参</small><pre>{JSON.stringify(step.arguments, null, 2)}</pre>
+          {step.result != null && <><small>返回结果</small><pre>{JSON.stringify(step.result, null, 2)}</pre></>}
+        </>} />;
+      })}
+    </div>}
+    {message.reasoning && <Disclosure className="reasoning" label={<><ChevronRight size={15} />思考过程{streaming && !message.content && " · 生成中"}</>}
+      content={() => <p>{message.reasoning}</p>} />}
+    {!!message.images?.length && <div className="message-images">{message.images.map(image =>
+      <img key={image.url} alt={image.file.name || "粘贴的图片"} src={image.url} loading="lazy" decoding="async" />)}</div>}
+    {message.content && <p className="message-content">{message.content}</p>}
+    {!message.content && !message.reasoning && streaming && <span className="thinking"><Loading />等待模型输出…</span>}
+  </article>;
+});
+
+export default memo(function Playground({ port, active, webEnabled }: { port: number; active: boolean; webEnabled: boolean }) {
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [selected, setSelected] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -61,10 +105,25 @@ export function Playground({ port, active }: { port: number; active: boolean }) 
   const [catalogError, setCatalogError] = useState("");
   const [streaming, setStreaming] = useState(false);
   const [refresh, setRefresh] = useState(0);
+  const [web, setWeb] = useState(false);
+  const [mcp, setMcp] = useState(false);
+  const [skills, setSkills] = useState<boolean>();
+  const [workspace, setWorkspace] = useState<string>();
+  const [choosingWorkspace, setChoosingWorkspace] = useState(false);
+  const [confirmation, setConfirmation] = useState<WorkspaceConfirmation>();
+  const [mcpCount, setMcpCount] = useState(0);
+  const [skillCount, setSkillCount] = useState(0);
+  const [visible, setVisible] = useState(() => !document.hidden);
   const abort = useRef<AbortController | null>(null);
+  const runId = useRef("");
+  const imageUrls = useRef(new Set<string>());
   const last = useRef<HTMLDivElement>(null);
-  const model = models.some(model => model.id === selected) ? selected : models[0]?.id ?? "";
-  const vision = models.find(item => item.id === model)?.vision ?? false;
+  const conversation = useRef<HTMLDivElement>(null);
+  const scrollTop = useRef(0);
+  const show = active && visible;
+  const eligibleModels = workspace ? models.filter(model => model.owned_by === "local") : models;
+  const model = eligibleModels.some(model => model.id === selected) ? selected : eligibleModels[0]?.id ?? "";
+  const vision = eligibleModels.find(item => item.id === model)?.vision ?? false;
   const attached = vision ? images : [];
 
   useEffect(() => {
@@ -77,10 +136,43 @@ export function Playground({ port, active }: { port: number; active: boolean }) 
     return () => controller.abort();
   }, [port, active, refresh]);
 
-  useEffect(() => () => abort.current?.abort(), []);
-  useEffect(() => { if (active && streaming) last.current?.scrollIntoView({ block: "nearest" }); }, [messages, active, streaming]);
+  useEffect(() => {
+    if (!active) return;
+    let cancelled = false;
+    void commands.listSkills().then(items => {
+      if (!cancelled) setSkillCount(items.filter(item => item.active || item.always_on).length);
+    }, () => {});
+    void commands.listMcp().then(servers => {
+      if (!cancelled) setMcpCount(servers.filter(server => server.enabled).reduce((n, server) => n + server.tool_count, 0));
+    }, () => {});
+    return () => { cancelled = true; };
+  }, [active]);
 
-  async function addImages(files: File[]) {
+  useEffect(() => {
+    const urls = imageUrls.current;
+    return () => {
+      abort.current?.abort();
+      urls.forEach(url => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
+  useEffect(() => {
+    const visibilityChanged = () => setVisible(!document.hidden);
+    document.addEventListener("visibilitychange", visibilityChanged);
+    visibilityChanged();
+    return () => document.removeEventListener("visibilitychange", visibilityChanged);
+  }, []);
+  useLayoutEffect(() => {
+    if (show && conversation.current) conversation.current.scrollTop = scrollTop.current;
+  }, [show]);
+  useEffect(() => { if (show && streaming) last.current?.scrollIntoView({ block: "nearest" }); }, [messages, show, streaming]);
+
+  function releaseImage(url: string) {
+    URL.revokeObjectURL(url);
+    imageUrls.current.delete(url);
+  }
+
+  function addImages(files: File[]) {
     if (!vision || streaming || !files.length) return;
     setError("");
     try {
@@ -88,35 +180,103 @@ export function Playground({ port, active }: { port: number; active: boolean }) 
         throw new Error("请选择 8 MB 以内的 JPEG、PNG、WebP 或 GIF。");
       }
       if (files.length + images.length > 4) throw new Error("每条消息最多支持 4 张图片。");
-      const next = await Promise.all(files.map(encodeImage));
-      setImages(current => [...current, ...next].slice(0, 4));
+      const next = files.map(file => {
+        const url = URL.createObjectURL(file);
+        imageUrls.current.add(url);
+        return { file, url };
+      });
+      setImages([...images, ...next]);
     } catch (error) { setError(toError(error)); }
+  }
+
+  async function selectWorkspace() {
+    setChoosingWorkspace(true);
+    setError("");
+    try {
+      const path = await commands.chooseWorkspace();
+      if (path) setWorkspace(path);
+    } catch (error) { setError(toError(error)); }
+    finally { setChoosingWorkspace(false); }
+  }
+
+  async function closeWorkspace() {
+    try { await commands.revokeWorkspace(); setWorkspace(undefined); }
+    catch (error) { setError(toError(error)); }
+  }
+
+  async function resolveConfirmation(allow: boolean) {
+    if (!confirmation) return;
+    setConfirmation(undefined);
+    try { await commands.resolveWorkspaceConfirmation(confirmation.id, allow); }
+    catch (error) { setError(toError(error)); }
   }
 
   async function send(event: FormEvent) {
     event.preventDefault();
     const content = prompt.trim();
-    if ((!content && !attached.length) || !model || abort.current) return;
+    if ((!content && !attached.length) || !model || abort.current || choosingWorkspace) return;
     const controller = new AbortController();
     abort.current = controller;
     setStreaming(true);
     setPrompt("");
+    if (!vision) images.forEach(image => releaseImage(image.url));
     setImages([]);
     setError("");
     const userMessage: Message = { role: "user", content, images: attached };
     const history = [...messages.filter(message => message.content || (vision && message.images?.length)), userMessage];
-    const formatted = history.map(({ role, content, images }) => ({
-      role,
-      content: vision && images?.length ? [
-        ...(content ? [{ type: "text", text: content }] : []),
-        ...images.map(image => ({ type: "image_url", image_url: { url: image.url } })),
-      ] : content,
-    }));
     setMessages([...messages, userMessage, { role: "assistant", content: "", reasoning: "" }]);
+    const useSkills = !workspace && (skills ?? skillCount > 0);
+    const useWeb = !workspace && webEnabled && web;
+    const useMcp = !workspace && mcp;
+    const agent: AgentOptions | undefined = workspace || useWeb || useMcp || useSkills ? {
+      web: useWeb, mcp: useMcp, skills: useSkills,
+      run_id: crypto.randomUUID?.() ?? `run-${Date.now()}-${Math.random()}`,
+    } : undefined;
+    runId.current = agent?.run_id ?? "";
+    let unlisten: (() => void) | undefined;
+    let unlistenConfirmation: (() => void) | undefined;
+    let contentDelta = "";
+    let reasoningDelta = "";
+    let timer: number | undefined;
+    function flush() {
+      clearTimeout(timer);
+      timer = undefined;
+      if (!contentDelta && !reasoningDelta) return;
+      const output = contentDelta;
+      const reasoning = reasoningDelta;
+      contentDelta = "";
+      reasoningDelta = "";
+      setMessages(current => {
+        const tail = current.at(-1)!;
+        return [...current.slice(0, -1), {
+          ...tail, content: tail.content + output, reasoning: (tail.reasoning ?? "") + reasoning,
+        }];
+      });
+    }
     try {
+      if (agent) {
+        unlisten = await listen<AgentStep>("agent://step", ({ payload }) => {
+          if (payload.run_id !== runId.current || controller.signal.aborted) return;
+          setMessages(current => {
+            const tail = current.at(-1)!;
+            const steps = [...tail.steps ?? []];
+            const index = steps.findIndex(step => step.step === payload.step && step.call_id === payload.call_id);
+            if (index === -1) steps.push(payload);
+            else steps[index] = payload;
+            return [...current.slice(0, -1), { ...tail, steps }];
+          });
+        });
+        if (workspace) {
+          unlistenConfirmation = await listen<WorkspaceConfirmation>("desktop://confirm", ({ payload }) => {
+            if (!controller.signal.aborted) setConfirmation(payload);
+          });
+          agent.workspace_ticket = await commands.authorizeWorkspaceRun();
+        }
+      }
       const response = await fetch(`${gatewayUrl(port)}/chat/completions`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, signal: controller.signal,
-        body: JSON.stringify({ model, messages: formatted, stream: true }),
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...(agent ? { "x-mixai-agent": "true" } : {}) },
+        signal: controller.signal, body: await chatBody(model, history, vision, agent),
       });
       if (!response.ok) {
         const body = await response.text();
@@ -125,69 +285,103 @@ export function Playground({ port, active }: { port: number; active: boolean }) 
         throw new Error(detail || `请求失败 · HTTP ${response.status}`);
       }
       await readEvents(response, delta => {
-        setMessages(current => {
-          const tail = current.at(-1)!;
-          return [...current.slice(0, -1), {
-            role: "assistant",
-            content: tail.content + (delta.content ?? ""),
-            reasoning: (tail.reasoning ?? "") + (delta.reasoning_content ?? delta.reasoning ?? delta.thinking ?? ""),
-          }];
-        });
+        contentDelta += delta.content ?? "";
+        reasoningDelta += delta.reasoning_content ?? delta.reasoning ?? delta.thinking ?? "";
+        if (timer === undefined) timer = window.setTimeout(flush, STREAM_RENDER_INTERVAL_MS);
       });
     } catch (error) {
       if (!controller.signal.aborted) setError(toError(error));
     } finally {
+      flush();
+      unlisten?.();
+      unlistenConfirmation?.();
+      setConfirmation(undefined);
+      runId.current = "";
+      if (controller.signal.aborted) setMessages(current => {
+        const tail = current.at(-1);
+        if (!tail?.steps) return current;
+        const steps = tail.steps.map(step => step.status === "calling_tool" ? { ...step, status: "cancelled" as const } : step);
+        return [...current.slice(0, -1), { ...tail, steps }];
+      });
       abort.current = null;
       setStreaming(false);
+      if (agent?.mcp) void commands.listMcp().then(servers => setMcpCount(servers.filter(server => server.enabled)
+        .reduce((n, server) => n + server.tool_count, 0)), () => {});
     }
   }
 
+  if (!show) return null;
+
   return <>
-    <Head title="对话测试" subtitle="通过 mixAi 网关验证任意已纳管模型的流式回复。" actions={<Button disabled={streaming || !messages.length} onClick={() => { setMessages([]); setImages([]); setError(""); }}><Trash2 size={15} />新对话</Button>} />
+    <Head title="对话测试" subtitle="通过 mixAi 网关验证任意已纳管模型的流式回复。" actions={<Button disabled={streaming || !messages.length} onClick={() => {
+      imageUrls.current.forEach(releaseImage);
+      setMessages([]);
+      setImages([]);
+      setError("");
+    }}><Trash2 size={15} />新对话</Button>} />
     <section className="chat-panel">
       <div className="chat-selector">
         <label>模型<select value={model} disabled={streaming} onChange={event => setSelected(event.target.value)}>
           {!models.length && <option value="">暂无可用模型</option>}
           {(["local", "lan", "cloud"] as const).map((source, index) => {
-            const group = models.filter(model => model.owned_by === source);
+            const group = eligibleModels.filter(model => model.owned_by === source);
             return group.length ? <optgroup key={source} label={["本机", "局域网", "云端"][index]}>
               {group.map(model => <option key={model.id} value={model.id}>{model.name}{source === "local" ? "" : ` · ${model.source_name}`}</option>)}
             </optgroup> : null;
           })}
         </select></label>
         <Button onClick={() => setRefresh(value => value + 1)} aria-label="刷新模型" title="刷新模型"><RefreshCw size={16} /></Button>
+        <Button disabled={streaming || choosingWorkspace || (!workspace && !!messages.length)}
+          title={messages.length && !workspace ? "请先开启新对话" : "选择允许操作的本机目录"}
+          onClick={() => void selectWorkspace()}><FolderOpen size={15} />{workspace ? "更换目录" : "本机操作"}</Button>
       </div>
+      {workspace && <div className="workspace-grant">
+        <code title={workspace}>{workspace}</code>
+        <span>{model ? "仅本机 GGUF" : "请先添加本机 GGUF 模型"}</span>
+        <Button kind="quiet" disabled={streaming || choosingWorkspace || !!messages.length}
+          title={messages.length ? "请先开启新对话" : "撤销工作目录授权"} aria-label="撤销工作目录授权" onClick={() => void closeWorkspace()}><X size={15} /></Button>
+      </div>}
       {catalogError && <p className="inline-error chat-error">{catalogError}</p>}
-      <div className="conversation" role="log" aria-label="对话记录">
+      <div ref={conversation} className="conversation" role="log" aria-label="对话记录" tabIndex={0}
+        onScroll={event => { scrollTop.current = event.currentTarget.scrollTop; }}>
         {!messages.length && <Empty icon={<MessagesSquare size={25} />} title="发起一次测试对话" detail="选择模型并发送消息，回复会逐段显示在这里。" />}
-        {messages.map((message, index) => <article className={`message ${message.role}`} key={index}>
-          <span className="speaker">{message.role === "user" ? "你" : "模型"}</span>
-          {message.reasoning && <details className="reasoning"><summary><ChevronRight size={15} />思考过程{streaming && index === messages.length - 1 && !message.content && " · 生成中"}</summary><p>{message.reasoning}</p></details>}
-          {!!message.images?.length && <div className="message-images">{message.images.map((image, i) => <img key={i} alt={image.name} src={image.url} />)}</div>}
-          {message.content && <p className="message-content">{message.content}</p>}
-          {!message.content && !message.reasoning && streaming && index === messages.length - 1 && <span className="thinking"><Loading />等待模型输出…</span>}
-        </article>)}
+        {messages.map((message, index) => <ChatMessage key={index} message={message} streaming={streaming && index === messages.length - 1} />)}
         <div ref={last} />
       </div>
       {error && <p className="inline-error chat-error" role="alert">{error}</p>}
       <form className="composer" onSubmit={event => void send(event)} onPaste={event => {
         const files = Array.from(event.clipboardData.files).filter(file => file.type.startsWith("image/"));
-        if (vision && files.length) { event.preventDefault(); void addImages(files); }
+        if (vision && files.length) { event.preventDefault(); addImages(files); }
       }}>
         {vision && <input hidden ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple onChange={event => {
-          void addImages(Array.from(event.target.files ?? [])); event.target.value = "";
+          addImages(Array.from(event.target.files ?? [])); event.target.value = "";
         }} />}
-        {!!attached.length && <div className="message-images attachment-preview">{attached.map((image, i) => <div key={i}>
-          <img src={image.url} alt={image.name} />
-          <button type="button" aria-label={`移除 ${image.name}`} onClick={() => setImages(current => current.filter((_, index) => index !== i))}><X size={13} /></button>
+        {!!attached.length && <div className="message-images attachment-preview">{attached.map(image => <div key={image.url}>
+          <img src={image.url} alt={image.file.name || "粘贴的图片"} decoding="async" />
+          <button type="button" aria-label={`移除 ${image.file.name || "粘贴的图片"}`} onClick={() => {
+            releaseImage(image.url);
+            setImages(current => current.filter(item => item.url !== image.url));
+          }}><X size={13} /></button>
         </div>)}</div>}
         <textarea aria-label="消息" rows={2} placeholder="输入测试消息…" value={prompt} onChange={event => setPrompt(event.target.value)} onKeyDown={event => {
           if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
         }} />
-        <div className="composer-actions">{vision && <Button disabled={streaming} onClick={() => fileInput.current?.click()}><ImagePlus size={15} />上传 / 粘贴图片</Button>}<small>Enter 发送 · Shift + Enter 换行</small>
+        <div className="composer-actions">{vision && <Button disabled={streaming} onClick={() => fileInput.current?.click()}><ImagePlus size={15} />上传 / 粘贴图片</Button>}
+          {workspace ? <span>写入、移动、删除和打开应用前需确认</span> : <div className="agent-capsules" aria-label="对话工具">
+            <Button disabled={streaming || !webEnabled} aria-pressed={webEnabled && web} onClick={() => setWeb(!web)}><Globe size={13} />联网搜索</Button>
+            <Button disabled={streaming} aria-pressed={mcp} onClick={() => setMcp(!mcp)}><Plug size={13} />MCP 工具 ({mcpCount})</Button>
+            <Button disabled={streaming} aria-pressed={skills ?? skillCount > 0} onClick={() => setSkills(!(skills ?? skillCount > 0))}><BookOpen size={13} />已激活 Skills ({skillCount})</Button>
+          </div>}
           {streaming ? <Button onClick={() => abort.current?.abort()}><Square size={15} />停止</Button>
-            : <Button kind="primary" type="submit" disabled={(!prompt.trim() && !attached.length) || !model}><Send size={15} />发送</Button>}</div>
+            : <Button kind="primary" type="submit" disabled={(!prompt.trim() && !attached.length) || !model || choosingWorkspace}><Send size={15} />发送</Button>}</div>
       </form>
     </section>
+    {confirmation && <Modal title="确认本机操作" close={() => void resolveConfirmation(false)}>
+      <p className="command">{confirmation.detail}</p>
+      <div className="form-end">
+        <Button autoFocus onClick={() => void resolveConfirmation(false)}>取消</Button>
+        <Button kind="primary" onClick={() => void resolveConfirmation(true)}>允许</Button>
+      </div>
+    </Modal>}
   </>;
-}
+});

@@ -20,6 +20,14 @@ export function Toggle({ checked, onChange, children, disabled }: { checked: boo
 
 export function Loading() { return <LoaderCircle size={16} className="spin" />; }
 
+export function Disclosure({ label, className, content }: { label: ReactNode; className?: string; content: () => ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return <details className={className} onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>{label}</summary>
+    {open && content()}
+  </details>;
+}
+
 export function CopyButton({ text, label = "复制" }: { text: string; label?: string }) {
   const [status, setStatus] = useState("");
   async function copy() {

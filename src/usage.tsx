@@ -117,38 +117,40 @@ export function UsagePage({ providers }: { providers: CloudProvider[] }) {
   return <>
     <Head title="额度与流量监控" subtitle="余额、套餐剩余量和用量均来自云端服务商。" actions={
       <Button kind="primary" disabled={refreshing} onClick={() => void refreshAll()}>{refreshing ? <Loading /> : <RefreshCw size={15} />}刷新全部额度</Button>} />
-    {(error || quotas.error) && <p className="inline-error" role="alert">{error || quotas.error}</p>}
-    <section className="inventory">
-      <div className="inventory-title"><h2>服务商额度</h2></div>
-      {!enabled.length && <Empty icon={<CircleDollarSign size={22} />} title="暂无已启用的云端服务商" detail="启用服务商后可查询额度。" />}
-      <div className="usage-providers">
-        {enabled.map(provider => <article className="source-card usage-provider" key={provider.id}>
-          <div className="source-head"><span className="feature-icon"><Activity size={18} /></span><div className="source-name"><h2>{provider.name}</h2></div></div>
-          <div className="source-body">
-            <QuotaStrip snapshot={quotas.value?.find(item => item.provider_id === provider.id)} />
-          </div>
-        </article>)}
-      </div>
-    </section>
-
-    <section className="inventory">
-      <div className="usage-range"><div className="inventory-title"><h2>服务商用量</h2></div>
-        <div className="range-control" aria-label="统计时间范围">
-          {ranges.map(({ id, label }) => <Button key={id} kind={id === range ? "primary" : "quiet"} aria-pressed={id === range} onClick={() => setRange(id)}>{label}</Button>)}
+    <div className="page-content">
+      {(error || quotas.error) && <p className="inline-error" role="alert">{error || quotas.error}</p>}
+      <section className="inventory">
+        <div className="inventory-title"><h2>服务商额度</h2></div>
+        {!enabled.length && <Empty icon={<CircleDollarSign size={22} />} title="暂无已启用的云端服务商" detail="启用服务商后可查询额度。" />}
+        <div className="usage-providers">
+          {enabled.map(provider => <article className="source-card usage-provider" key={provider.id}>
+            <div className="source-head"><span className="feature-icon"><Activity size={18} /></span><div className="source-name"><h2>{provider.name}</h2></div></div>
+            <div className="source-body">
+              <QuotaStrip snapshot={quotas.value?.find(item => item.provider_id === provider.id)} />
+            </div>
+          </article>)}
         </div>
-      </div>
-      {loading && <p className="muted-small">正在读取服务商用量…</p>}
-      {usageError && <p className="inline-error" role="alert">{usageError}</p>}
-      {!loading && period?.providers.length === 0 && <Empty icon={<Activity size={22} />} title="暂无可查询用量" detail="服务商提供用量查询时，这里会显示实际用量。" />}
-      {period?.providers.map(provider => <details key={provider.provider_id} className="usage-ranking" open>
-        <summary><strong>{providers.find(item => item.id === provider.provider_id)?.name ?? provider.provider_id}</strong>
-          <span>{count(provider.total_tokens)} Token · {count(provider.requests)} 次请求</span></summary>
-        {provider.error && <p className="inline-error provider-usage-error">{provider.error}</p>}
-        {provider.models.length > 0 && <div className="usage-table-wrap"><table className="usage-table">
-          <thead><tr><th>模型</th><th>服务商报告 Token</th></tr></thead>
-          <tbody>{provider.models.map(model => <tr key={model.model}><th scope="row"><code>{model.model}</code></th><td>{count(model.total_tokens)}</td></tr>)}</tbody>
-        </table></div>}
-      </details>)}
-    </section>
+      </section>
+
+      <section className="inventory">
+        <div className="usage-range"><div className="inventory-title"><h2>服务商用量</h2></div>
+          <div className="range-control" aria-label="统计时间范围">
+            {ranges.map(({ id, label }) => <Button key={id} kind={id === range ? "primary" : "quiet"} aria-pressed={id === range} onClick={() => setRange(id)}>{label}</Button>)}
+          </div>
+        </div>
+        {loading && <p className="muted-small">正在读取服务商用量…</p>}
+        {usageError && <p className="inline-error" role="alert">{usageError}</p>}
+        {!loading && period?.providers.length === 0 && <Empty icon={<Activity size={22} />} title="暂无可查询用量" detail="服务商提供用量查询时，这里会显示实际用量。" />}
+        {period?.providers.map(provider => <details key={provider.provider_id} className="usage-ranking" open>
+          <summary><strong>{providers.find(item => item.id === provider.provider_id)?.name ?? provider.provider_id}</strong>
+            <span>{count(provider.total_tokens)} Token · {count(provider.requests)} 次请求</span></summary>
+          {provider.error && <p className="inline-error provider-usage-error">{provider.error}</p>}
+          {provider.models.length > 0 && <div className="usage-table-wrap"><table className="usage-table">
+            <thead><tr><th>模型</th><th>服务商报告 Token</th></tr></thead>
+            <tbody>{provider.models.map(model => <tr key={model.model}><th scope="row"><code>{model.model}</code></th><td>{count(model.total_tokens)}</td></tr>)}</tbody>
+          </table></div>}
+        </details>)}
+      </section>
+    </div>
   </>;
 }

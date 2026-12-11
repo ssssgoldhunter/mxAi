@@ -205,24 +205,75 @@ async fn chat(
     let Ok(mut payload) = serde_json::from_slice::<Value>(&bytes) else {
         return error(StatusCode::BAD_REQUEST, "请求体必须为 JSON");
     };
-    let Some(requested) = payload["model"].as_str().filter(|name| !name.is_empty()) else {
+    drop(bytes);
+    if !payload["model"].as_str().is_some_and(|name| !name.is_empty()) {
         return error(StatusCode::BAD_REQUEST, "请提供 model");
-    };
-    let requested = requested.to_owned();
+    }
+    let opt_in = payload.get("tools").is_none()
+        && parts.headers.get("x-mixai-agent").is_some_and(|value| value == "true");
+    if opt_in {
+        let local_peer = parts.extensions.get::<ConnectInfo<Peer>>().is_some_and(|info| info.0.0.ip().is_loopback());
+        let trusted_origin = parts.headers.get(header::ORIGIN).is_none_or(|origin| {
+            matches!(origin.to_str(), Ok("tauri://localhost" | "http://tauri.localhost" | "https://tauri.localhost" | "http://127.0.0.1:1420"))
+        });
+        if !local_peer || !trusted_origin {
+            return error(StatusCode::FORBIDDEN, "内置 Agent 仅接受来自本机的显式调用");
+        }
+        let mut options = match payload.as_object_mut().and_then(|object| object.remove("mixai_agent")) {
+            None => crate::agent::Options::default(),
+            Some(value) => match serde_json::from_value::<crate::agent::Options>(value) {
+                Ok(options) => options,
+                Err(_) => return error(StatusCode::BAD_REQUEST, "mixai_agent 选项无效"),
+            },
+        };
+        if let Some(ticket) = options.workspace_ticket.take() {
+            match manager.desktop.take_ticket(&ticket) {
+                Ok(workspace) => options.workspace = Some(workspace),
+                Err(message) => return error(StatusCode::FORBIDDEN, &message),
+            }
+            options.web = false;
+            options.mcp = false;
+            options.skills = false;
+        }
+        let forward = ChatForward { manager: manager.clone(), monitor, usage_db, headers: parts.headers, agent: true,
+            local_only: options.workspace.is_some(), query: parts.uri.query().map(str::to_owned) };
+        return crate::agent::run(manager, payload, options, move |payload| forward_chat(forward.clone(), payload)).await;
+    }
+    forward_chat(ChatForward { manager, monitor, usage_db, headers: parts.headers, agent: false, local_only: false,
+        query: parts.uri.query().map(str::to_owned) }, payload).await
+}
+
+#[derive(Clone)]
+struct ChatForward {
+    manager: LlamaManager,
+    monitor: CloudMonitor,
+    usage_db: Option<UsageDb>,
+    headers: HeaderMap,
+    agent: bool,
+    local_only: bool,
+    query: Option<String>,
+}
+
+async fn forward_chat(forward: ChatForward, mut payload: Value) -> Response {
+    let ChatForward { manager, monitor, usage_db, mut headers, query, agent, local_only } = forward;
+    let requested = payload["model"].as_str().unwrap_or_default();
     let config = manager.get_config().await;
     let route = match gateway::route_chat(
         &manager.client,
         &config,
         manager.running_ports,
-        &requested,
+        requested,
     )
     .await
     {
         Ok(route) => route,
         Err(message) => return error(StatusCode::BAD_REQUEST, &message),
     };
+    if local_only && !matches!(&route.endpoint, ChatEndpoint::Local { .. }) {
+        return error(StatusCode::FORBIDDEN, "本机操作只支持由 mixAi 启动的 GGUF 模型");
+    }
 
-    let mut headers = parts.headers;
+    let requested = requested.to_owned();
     strip_hop_headers(&mut headers);
     for name in [
         header::HOST,
@@ -235,6 +286,7 @@ async fn chat(
         header::HeaderName::from_static("x-api-key"),
         header::HeaderName::from_static("anthropic-version"),
         header::HeaderName::from_static("content-encoding"),
+        header::HeaderName::from_static("x-mixai-agent"),
     ] {
         headers.remove(name);
     }
@@ -266,7 +318,7 @@ async fn chat(
         }
         ChatEndpoint::External { url, key, protocol } => (url, key, protocol, None),
     };
-    url.set_query(parts.uri.query());
+    url.set_query(query.as_deref());
     payload["model"] = json!(lease
         .as_ref()
         .map_or(route.model.as_str(), RequestLease::alias));
@@ -283,11 +335,13 @@ async fn chat(
         payload[limit] = json!(route.options.max_tokens.unwrap_or(DEFAULT_MAX_TOKENS));
     }
     let stream = payload["stream"].as_bool().unwrap_or(false);
-    if trace.is_some() {
+    if agent || trace.is_some() {
         headers.insert(
             header::ACCEPT_ENCODING,
             header::HeaderValue::from_static("identity"),
         );
+    }
+    if trace.is_some() {
         if stream && payload.get("stream_options").is_none() {
             payload["stream_options"] = json!({"include_usage": true});
         }
@@ -296,7 +350,7 @@ async fn chat(
         .as_bool()
         .unwrap_or(false);
     let payload = if protocol == Protocol::Anthropic {
-        match crate::anthropic::request(&payload, &route.model, route.options.enable_thinking) {
+        match crate::anthropic::request(&payload, &route.model, route.options.enable_thinking, agent) {
             Ok(payload) => payload,
             Err(message) => return error(StatusCode::BAD_REQUEST, &message),
         }
@@ -311,6 +365,7 @@ async fn chat(
         protocol,
         &key,
     );
+    drop(payload);
     let response = if let Some(lease) = &lease {
         tokio::select! {
             biased;
@@ -332,7 +387,7 @@ async fn chat(
                 trace.status(response.status().as_u16());
                 relay_metered(response, stream, lease, trace).await
             } else if protocol == Protocol::Anthropic {
-                crate::anthropic::response(response, requested, stream, include_usage).await
+                crate::anthropic::response(response, requested, stream, include_usage, agent).await
             } else {
                 relay(response, lease)
             }

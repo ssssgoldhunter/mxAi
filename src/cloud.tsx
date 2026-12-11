@@ -49,24 +49,26 @@ export function CloudPage({ config, save }: { config: Config; save: Save }) {
       <Button onClick={() => setExpanded(providers.map(provider => provider.id))}>全部展开</Button>
       <Button onClick={() => setExpanded([])}>全部折叠</Button>
     </div>} />
-    {(presetError || quotas.error) && <p className="inline-error">{presetError || quotas.error}</p>}
-    <div className="preset-picker">
-      {presets.map(preset => <button type="button" key={preset.id} className="preset-tile" onClick={() => newProvider(preset)}>
-        <Cloud size={16} /><strong>{preset.name}</strong><small>{preset.protocol === "anthropic" ? "Anthropic Messages" : "OpenAI 兼容"}</small>
-      </button>)}
-      <button type="button" className="preset-tile custom" onClick={() => newProvider()}><Plus size={16} /><strong>自定义 OpenAI 兼容</strong></button>
-    </div>
+    <div className="page-content">
+      {(presetError || quotas.error) && <p className="inline-error">{presetError || quotas.error}</p>}
+      <div className="preset-picker">
+        {presets.map(preset => <button type="button" key={preset.id} className="preset-tile" onClick={() => newProvider(preset)}>
+          <Cloud size={16} /><strong>{preset.name}</strong><small>{preset.protocol === "anthropic" ? "Anthropic Messages" : "OpenAI 兼容"}</small>
+        </button>)}
+        <button type="button" className="preset-tile custom" onClick={() => newProvider()}><Plus size={16} /><strong>自定义 OpenAI 兼容</strong></button>
+      </div>
 
-    {draft && <ProviderForm key={draft.id} value={draft} saving={saving} close={() => setDraft(undefined)}
-      save={async provider => { const saved = await persist([...providers, provider]); if (saved) setDraft(undefined); return saved; }} />}
+      {draft && <ProviderForm key={draft.id} value={draft} saving={saving} close={() => setDraft(undefined)}
+        save={async provider => { const saved = await persist([...providers, provider]); if (saved) setDraft(undefined); return saved; }} />}
 
-    {providers.length === 0 && <Empty icon={<Cloud size={24} />} title="暂无云端服务商" detail="可从上方选一个预设开始。" />}
-    <div className="card-stack">
-      {providers.map(provider => <CloudCard key={provider.id} provider={provider} config={config} saving={saving} save={save}
-        quota={quotas.value?.find(snapshot => snapshot.provider_id === provider.id)} quotaChanged={() => setQuotaRevision(value => value + 1)}
-        expanded={expanded.includes(provider.id)} toggleExpanded={() => setOpen(provider.id, !expanded.includes(provider.id))}
-        remove={() => void persist(providers.filter(item => item.id !== provider.id))}
-        update={(next, override) => persist(providers.map(item => item.id === provider.id ? next : item), override)} />)}
+      {providers.length === 0 && <Empty icon={<Cloud size={24} />} title="暂无云端服务商" detail="可从上方选一个预设开始。" />}
+      <div className="card-stack">
+        {providers.map(provider => <CloudCard key={provider.id} provider={provider} config={config} saving={saving} save={save}
+          quota={quotas.value?.find(snapshot => snapshot.provider_id === provider.id)} quotaChanged={() => setQuotaRevision(value => value + 1)}
+          expanded={expanded.includes(provider.id)} toggleExpanded={() => setOpen(provider.id, !expanded.includes(provider.id))}
+          remove={() => void persist(providers.filter(item => item.id !== provider.id))}
+          update={(next, override) => persist(providers.map(item => item.id === provider.id ? next : item), override)} />)}
+      </div>
     </div>
   </>;
 }

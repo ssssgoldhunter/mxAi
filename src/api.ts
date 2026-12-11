@@ -176,6 +176,7 @@ export interface Ports {
 }
 
 export interface Config extends Ports {
+  web_search: WebSearchConfig;
   running_ports: Ports;
   lan_access: boolean;
   lan_api_key: string | null;
@@ -188,6 +189,26 @@ export interface Config extends Ports {
   local_services: LocalService[];
   model_dirs: string[];
   model_overrides: Record<string, ModelOverride>;
+}
+
+export type SearchProvider = "duckduckgo" | "tavily" | "brave" | "bocha";
+export interface WebSearchConfig { enabled: boolean; provider: SearchProvider; api_key: string | null }
+export interface SearchResult { title: string; url: string; snippet: string }
+export interface Skill { id: string; name: string; description: string; always_on: boolean; active: boolean; valid: boolean }
+export interface McpServerConfig {
+  id: string; name: string; enabled: boolean; transport: "stdio" | "http";
+  command: string | null; args: string[]; env: Record<string, string>;
+  url: string | null; headers: Record<string, string>;
+}
+export interface McpServer extends Pick<McpServerConfig, "id" | "name" | "enabled" | "transport"> {
+  status: "disabled" | "idle" | "connecting" | "connected" | "error";
+  tool_count: number;
+  error: string | null;
+}
+export interface McpTool { name: string; description: string | null }
+export interface AgentStep {
+  run_id: string; step: number; call_id: string; tool: string; arguments: unknown;
+  status: "calling_tool" | "tool_result" | "cancelled"; elapsed_ms: number | null; result: unknown;
 }
 
 export type SettingsPatch = Partial<Pick<Config, "active_model" | "auto_load_on_startup" |
@@ -235,6 +256,26 @@ export const commands = {
   queryAllQuotas: () => invoke<ProviderQuotaSnapshot[]>("query_all_provider_quotas"),
   usage: (range: UsageRange) => invoke<UsageSummary>("get_usage_summary", { range }),
   testCloud: (provider: CloudProvider) => invoke<string[]>("test_cloud_provider", { provider }),
+  saveWebSearch: (config: WebSearchConfig) => invoke<WebSearchConfig>("save_web_search", { config }),
+  testWebSearch: (config: WebSearchConfig, query: string) => invoke<SearchResult[]>("test_web_search", { config, query }),
+  listSkills: () => invoke<Skill[]>("list_skills"),
+  skillSource: (id: string) => invoke<string>("get_skill_source", { id }),
+  saveSkill: (id: string, source: string) => invoke<Skill>("save_skill", { id, source }),
+  toggleSkill: (id: string, active: boolean) => invoke<void>("toggle_skill", { id, active }),
+  openSkillsDir: () => invoke<void>("open_skills_dir"),
+  listMcp: () => invoke<McpServer[]>("list_mcp_servers"),
+  chooseWorkspace: () => invoke<string | null>("choose_workspace"),
+  authorizeWorkspaceRun: () => invoke<string>("authorize_workspace_run"),
+  revokeWorkspace: () => invoke<void>("revoke_workspace"),
+  resolveWorkspaceConfirmation: (id: string, allow: boolean) => invoke<void>("resolve_workspace_confirmation", { id, allow }),
+  mcpConfig: (id: string) => invoke<McpServerConfig>("get_mcp_server_config", { id }),
+  mcpTools: (id: string) => invoke<McpTool[]>("list_mcp_tool_names", { id }),
+  mcpSchema: (id: string, name: string) => invoke<unknown>("get_mcp_tool_schema", { id, name }),
+  upsertMcp: (config: McpServerConfig) => invoke<McpServer>("upsert_mcp_server", { config }),
+  deleteMcp: (id: string) => invoke<void>("delete_mcp_server", { id }),
+  importMcp: (contents: string) => invoke<number>("import_mcp_json", { contents }),
+  toggleMcp: (id: string, enabled: boolean) => invoke<McpServer>("toggle_mcp_server", { id, enabled }),
+  refreshMcp: (id: string) => invoke<McpServer>("refresh_mcp_tools", { id }),
 };
 
 export type RemoteModel = Partial<Model> & { id?: string };
@@ -260,19 +301,32 @@ export function usePolling<T>(read: () => Promise<T>, interval: number) {
   const [error, setError] = useState("");
   useEffect(() => {
     let cancelled = false;
-    let timer: number;
+    let pending = false;
+    let timer: number | undefined;
     async function poll() {
+      if (cancelled || pending || document.hidden) return;
+      pending = true;
       try {
         const data = await read();
         if (!cancelled) { setValue(data); setError(""); }
       } catch (err) {
         if (!cancelled) setError(toError(err));
       } finally {
-        if (!cancelled) timer = window.setTimeout(poll, interval);
+        pending = false;
+        if (!cancelled && !document.hidden) timer = window.setTimeout(poll, interval);
       }
     }
+    function visibilityChanged() {
+      clearTimeout(timer);
+      void poll();
+    }
+    document.addEventListener("visibilitychange", visibilityChanged);
     void poll();
-    return () => { cancelled = true; window.clearTimeout(timer); };
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visibilityChanged);
+    };
   }, [read, interval]);
   return { value, error };
 }

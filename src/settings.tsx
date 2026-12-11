@@ -40,36 +40,38 @@ export function PortSettings({ config, save }: { config: Config; save: (ports: S
 
   return <>
     <Head title="设置" subtitle="修改端口后重启 mixAi 生效。" />
-    <form className="source-form" onSubmit={event => void submit(event)}>
-      <h2>本地服务端口</h2>
-      <div className="form-grid">
-        {fields.map(({ key, label }) => <label key={key}>{label}
-          <input
-            type="number" name={key} min={1} max={65535} step={1} required
-            value={draft[key]} disabled={saving} onChange={event => {
-              setError("");
-              setDraft(current => ({ ...current, [key]: event.target.value }));
-            }}
-          />
-          <span>当前生效端口 {config.running_ports[key]}</span>
-        </label>)}
-      </div>
-      {error && <p className="inline-error" role="alert">{error}</p>}
-      {pendingRestart && <p className="inline-ok" role="status">端口已保存，重启后生效。</p>}
-      <div className="form-end">
-        <Button kind="primary" type="submit" disabled={saving || fields.every(({ key }) => Number(draft[key]) === config[key])}>
-          {saving && <Loading />}保存端口
-        </Button>
-      </div>
-    </form>
-    <form className="source-form" onSubmit={event => { event.preventDefault(); void save({ lan_api_key: lanKey.trim() }); }}>
-      <h2>局域网共享</h2>
-      <Toggle checked={config.lan_access} onChange={lan_access => void save({ lan_access })}>监听 0.0.0.0:{config.running_ports.proxy_port}</Toggle>
-      <div className="form-grid"><label>局域网访问密钥
-        <input type="password" value={lanKey} placeholder="可选" autoComplete="off" onChange={event => setLanKey(event.target.value)} />
-      </label></div>
-      <p className="muted-small">开启后局域网设备可调用网关。填写密钥可限制访问，远程管理需要密钥。</p>
-      <div className="form-end"><Button kind="primary" type="submit" disabled={lanKey.trim() === (config.lan_api_key ?? "")}>保存访问密钥</Button></div>
-    </form>
+    <div className="page-content settings-grid">
+      <form className="source-form" onSubmit={event => void submit(event)}>
+        <h2>本地服务端口</h2>
+        <div className="form-grid">
+          {fields.map(({ key, label }) => <label key={key}>{label}
+            <input
+              type="number" name={key} min={1} max={65535} step={1} required
+              value={draft[key]} disabled={saving} onChange={event => {
+                setError("");
+                setDraft(current => ({ ...current, [key]: event.target.value }));
+              }}
+            />
+            <span>当前生效端口 {config.running_ports[key]}</span>
+          </label>)}
+        </div>
+        {error && <p className="inline-error" role="alert">{error}</p>}
+        {pendingRestart && <p className="inline-ok" role="status">端口已保存，重启后生效。</p>}
+        <div className="form-end">
+          <Button kind="primary" type="submit" disabled={saving || fields.every(({ key }) => Number(draft[key]) === config[key])}>
+            {saving && <Loading />}保存端口
+          </Button>
+        </div>
+      </form>
+      <form className="source-form" onSubmit={event => { event.preventDefault(); void save({ lan_api_key: lanKey.trim() }); }}>
+        <h2>局域网共享</h2>
+        <Toggle checked={config.lan_access} onChange={lan_access => void save({ lan_access })}>监听 0.0.0.0:{config.running_ports.proxy_port}</Toggle>
+        <div className="form-grid"><label>局域网访问密钥
+          <input type="password" value={lanKey} placeholder="可选" autoComplete="off" onChange={event => setLanKey(event.target.value)} />
+        </label></div>
+        <p className="muted-small">开启后局域网设备可调用网关。填写密钥可限制访问，远程管理需要密钥。</p>
+        <div className="form-end"><Button kind="primary" type="submit" disabled={lanKey.trim() === (config.lan_api_key ?? "")}>保存访问密钥</Button></div>
+      </form>
+    </div>
   </>;
 }

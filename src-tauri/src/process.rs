@@ -8,7 +8,9 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex as StdMutex};
 use std::time::{Duration, Instant};
-use sysinfo::{MemoryRefreshKind, Pid, ProcessRefreshKind, ProcessesToUpdate, System};
+#[cfg(not(target_os = "macos"))]
+use sysinfo::{Pid, ProcessRefreshKind, ProcessesToUpdate};
+use sysinfo::{MemoryRefreshKind, System};
 use tokio::fs::{self, File, OpenOptions};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::process::{Child, ChildStderr, ChildStdout, Command};
@@ -16,6 +18,7 @@ use tokio::sync::{broadcast, mpsc, watch, Mutex};
 use tokio::time::{self, timeout};
 
 const LOG_CAPACITY: usize = 300;
+const MAX_LOG_LINE_BYTES: usize = 8 * 1024;
 const ENGINE_PORT_COUNT: u16 = 19;
 const START_TIMEOUT: Duration = Duration::from_secs(120);
 const HEALTH_INTERVAL: Duration = Duration::from_secs(5);
@@ -23,6 +26,7 @@ const HEALTH_TIMEOUT: Duration = Duration::from_millis(1500);
 const RESTART_DELAY: Duration = Duration::from_secs(3);
 const RESTART_LIMIT: u8 = 2;
 const STOP_TIMEOUT: Duration = Duration::from_secs(3);
+const STATUS_SAMPLE_INTERVAL: Duration = Duration::from_secs(1);
 const BYTES_PER_MB: f64 = 1_048_576.0;
 const MEMORY_LIMIT_MB: f64 = 57_344.0;
 
@@ -60,10 +64,71 @@ pub struct LlamaManager {
     pub running_ports: RunningPorts,
     runtime: Arc<Mutex<Runtime>>,
     logs: LogBuffer,
-    metrics: Arc<StdMutex<System>>,
+    metrics: Arc<StdMutex<Metrics>>,
     pub(crate) client: reqwest::Client,
+    pub(crate) mcp: crate::mcp::McpManager,
+    pub(crate) desktop: crate::desktop::Desktop,
+    pub(crate) agent_steps: broadcast::Sender<crate::agent::Step>,
     alerts: broadcast::Sender<InstanceAlert>,
     pub(crate) lan_control: Arc<StdMutex<Option<mpsc::Sender<crate::proxy::LanChange>>>>,
+}
+
+struct Metrics {
+    system: System,
+    sample: Option<(Instant, MachineSample)>,
+}
+
+#[derive(Clone, Copy)]
+struct MachineSample {
+    cpu_percent: f32,
+    total_bytes: u64,
+    used_bytes: u64,
+    active_bytes: u64,
+}
+
+impl Metrics {
+    fn machine_sample(&mut self) -> Result<MachineSample, String> {
+        if let Some((updated, sample)) = self.sample {
+            if updated.elapsed() < STATUS_SAMPLE_INTERVAL {
+                return Ok(sample);
+            }
+        }
+        self.system.refresh_cpu_usage();
+        self.system
+            .refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        let sample = MachineSample {
+            cpu_percent: self.system.global_cpu_usage(),
+            total_bytes: self.system.total_memory(),
+            used_bytes: self.system.used_memory(),
+            #[cfg(target_os = "macos")]
+            active_bytes: active_memory_bytes()?,
+            #[cfg(not(target_os = "macos"))]
+            active_bytes: self.system.used_memory(),
+        };
+        self.sample = Some((Instant::now(), sample));
+        Ok(sample)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn fill_rss(&mut self, instances: &mut [InstanceStatus]) {
+        if instances.is_empty() {
+            return;
+        }
+        let pids = instances
+            .iter()
+            .map(|instance| Pid::from_u32(instance.pid))
+            .collect::<Vec<_>>();
+        self.system.refresh_processes_specifics(
+            ProcessesToUpdate::Some(&pids),
+            true,
+            ProcessRefreshKind::nothing().with_memory(),
+        );
+        for (instance, pid) in instances.iter_mut().zip(pids) {
+            instance.rss_mb = self.system
+                .process(pid)
+                .map_or(0.0, |process| process.memory() as f64 / BYTES_PER_MB);
+        }
+    }
 }
 
 struct Runtime {
@@ -257,7 +322,10 @@ impl LlamaManager {
                 shutting_down: false,
             })),
             logs: new_log(),
-            metrics: Arc::new(StdMutex::new(System::new())),
+            metrics: Arc::new(StdMutex::new(Metrics {
+                system: System::new(),
+                sample: None,
+            })),
             client: reqwest::Client::builder()
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
@@ -265,6 +333,9 @@ impl LlamaManager {
                 .build()?,
             lan_control: Arc::new(StdMutex::new(None)),
             alerts: broadcast::channel(32).0,
+            mcp: crate::mcp::McpManager::default(),
+            desktop: crate::desktop::Desktop::default(),
+            agent_steps: broadcast::channel(64).0,
         })
     }
 
@@ -274,6 +345,10 @@ impl LlamaManager {
 
     pub async fn get_config(&self) -> Config {
         self.runtime.lock().await.config.clone()
+    }
+
+    pub async fn mcp_server(&self, id: &str) -> Option<crate::config::McpServerConfig> {
+        self.runtime.lock().await.config.mcp_servers.iter().find(|server| server.id == id).cloned()
     }
 
     pub async fn update_config<F>(&self, update: F) -> Result<Config, String>
@@ -325,6 +400,16 @@ impl LlamaManager {
         tokio::task::spawn_blocking(move || scan_models(&config))
             .await
             .map_err(|err| err.to_string())
+    }
+
+    pub async fn model_port(&self, model_id: &str) -> u16 {
+        self.runtime
+            .lock()
+            .await
+            .instances
+            .get(model_id)
+            .filter(|model| !matches!(&*model.phase.borrow(), Phase::Stopped(_)))
+            .map_or(self.running_ports.llama_port, |model| model.port)
     }
 
     pub async fn logs(&self, model_id: Option<&str>) -> Vec<String> {
@@ -578,6 +663,7 @@ impl LlamaManager {
     }
 
     pub async fn shutdown(&self) -> Result<(), String> {
+        self.mcp.clear();
         self.stop_pool(true).await;
         Ok(())
     }
@@ -802,8 +888,8 @@ impl LlamaManager {
 
     async fn record_event(&self, model: &ModelInstance, message: &str) {
         let entry = format!("[{} :{}] {message}", model.alias, model.port);
-        push_log(&model.logs, message.to_owned());
-        push_log(&self.logs, entry.clone());
+        push_log(&model.logs, message);
+        push_log(&self.logs, &entry);
         let path = self.get_config().await.logs_dir.join("llama-server.log");
         if let Ok(mut log) = OpenOptions::new()
             .create(true)
@@ -874,26 +960,18 @@ impl LlamaManager {
         };
         let metrics = self.metrics.clone();
         tokio::task::spawn_blocking(move || {
-            let mut system = metrics.lock().unwrap();
-            system.refresh_cpu_usage();
-            system.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
-            let pids = instances
-                .iter()
-                .map(|status| Pid::from_u32(status.pid))
-                .collect::<Vec<_>>();
-            system.refresh_processes_specifics(
-                ProcessesToUpdate::Some(&pids),
-                true,
-                ProcessRefreshKind::nothing().with_memory(),
-            );
-            instances.sort_by_key(|model| model.port);
+            let machine = {
+                let mut metrics = metrics.lock().unwrap();
+                #[cfg(not(target_os = "macos"))]
+                metrics.fill_rss(&mut instances);
+                metrics.machine_sample()?
+            };
+            #[cfg(target_os = "macos")]
             for instance in &mut instances {
-                instance.rss_mb = system
-                    .process(Pid::from_u32(instance.pid))
-                    .map_or(0.0, |process| process.memory() as f64 / BYTES_PER_MB);
+                instance.rss_mb = resident_memory_bytes(instance.pid) as f64 / BYTES_PER_MB;
             }
+            instances.sort_by_key(|model| model.port);
             let selected = instances.iter().find(|item| item.model_id == active_model);
-            let used = system.used_memory();
             // The legacy state enum remains stopped/starting/running for existing LAN clients.
             Ok(Status {
                 state: selected.map_or("stopped", |item| {
@@ -906,12 +984,12 @@ impl LlamaManager {
                 active_alias: selected.map_or(active_alias, |item| item.alias.clone()),
                 active_model,
                 idle_ttl_seconds: preferred_ttl,
-                system_cpu_usage_percent: system.global_cpu_usage(),
+                system_cpu_usage_percent: machine.cpu_percent,
                 pid: selected.map(|item| item.pid),
                 rss_mb: selected.map_or(0.0, |item| item.rss_mb * BYTES_PER_MB / 1e6),
-                system_total_memory_mb: system.total_memory() as f64 / 1e6,
-                system_used_memory_mb: used as f64 / 1e6,
-                system_active_memory_mb: active_memory_bytes()? as f64 / BYTES_PER_MB,
+                system_total_memory_mb: machine.total_bytes as f64 / 1e6,
+                system_used_memory_mb: machine.used_bytes as f64 / 1e6,
+                system_active_memory_mb: machine.active_bytes as f64 / BYTES_PER_MB,
                 memory_limit_mb: MEMORY_LIMIT_MB,
                 idle_remaining_seconds: selected.and_then(|item| item.idle_remaining_seconds),
                 active_requests: instances.iter().map(|item| item.active_requests).sum(),
@@ -959,7 +1037,13 @@ fn exit_reason(status: io::Result<std::process::ExitStatus>) -> String {
     )
 }
 
-fn push_log(log: &LogBuffer, entry: String) {
+fn push_log(log: &LogBuffer, entry: &str) {
+    let entry = if entry.len() > MAX_LOG_LINE_BYTES {
+        let end = entry.floor_char_boundary(MAX_LOG_LINE_BYTES);
+        format!("{}…", &entry[..end])
+    } else {
+        entry.to_owned()
+    };
     let mut buffer = log.lock().unwrap();
     if buffer.len() == LOG_CAPACITY {
         buffer.pop_front();
@@ -969,6 +1053,23 @@ fn push_log(log: &LogBuffer, entry: String) {
 
 fn new_log() -> LogBuffer {
     Arc::new(StdMutex::new(VecDeque::with_capacity(LOG_CAPACITY)))
+}
+
+#[cfg(target_os = "macos")]
+fn resident_memory_bytes(pid: u32) -> u64 {
+    let mut info: libc::proc_taskinfo = unsafe { std::mem::zeroed() };
+    let size = std::mem::size_of_val(&info) as libc::c_int;
+    // Query the known child PID directly. sysinfo's process refresh enumerates all PIDs.
+    let bytes = unsafe {
+        libc::proc_pidinfo(
+            pid as libc::c_int,
+            libc::PROC_PIDTASKINFO,
+            0,
+            (&raw mut info).cast(),
+            size,
+        )
+    };
+    if bytes == size { info.pti_resident_size } else { 0 }
 }
 
 #[cfg(target_os = "macos")]
@@ -1055,8 +1156,8 @@ async fn capture_logs(
                 let text = String::from_utf8_lossy(line);
                 let text = text.trim_end_matches(['\r', '\n']);
                 let tagged = format!("{prefix}{text}");
-                push_log(&instance, text.to_owned());
-                push_log(&combined, tagged.clone());
+                push_log(&instance, &text);
+                push_log(&combined, &tagged);
                 if disk_available {
                     let append = async {
                         let disk_line = format!("{tagged}\n");
@@ -1069,6 +1170,9 @@ async fn capture_logs(
                     }
                 }
                 line.clear();
+                if line.capacity() > MAX_LOG_LINE_BYTES * 2 {
+                    line.shrink_to(MAX_LOG_LINE_BYTES);
+                }
             }
         }
     }

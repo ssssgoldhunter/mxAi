@@ -5,8 +5,10 @@ use axum::response::{IntoResponse, Response};
 use axum::Json;
 use futures_util::StreamExt;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{SystemTime, UNIX_EPOCH};
+
+pub(crate) const AGENT_CONTENT: &str = "_mixai_claude_content";
 
 fn text(value: &str) -> Value {
     json!({"type": "text", "text": value})
@@ -46,7 +48,7 @@ fn content(value: &Value) -> Result<Vec<Value>, String> {
         .collect()
 }
 
-pub fn request(openai: &Value, model: &str, thinking: Option<bool>) -> Result<Value, String> {
+pub fn request(openai: &Value, model: &str, thinking: Option<bool>, agent: bool) -> Result<Value, String> {
     let messages = openai["messages"]
         .as_array()
         .ok_or("请提供 messages 数组")?;
@@ -67,7 +69,9 @@ pub fn request(openai: &Value, model: &str, thinking: Option<bool>) -> Result<Va
             }
             Some("user") => "user",
             Some("assistant") => {
-                if let Some(calls) = message["tool_calls"].as_array() {
+                if let Some(blocks) = message[AGENT_CONTENT].as_array().filter(|_| agent) {
+                    body = blocks.clone();
+                } else if let Some(calls) = message["tool_calls"].as_array() {
                     for call in calls {
                         let id = call["id"].as_str().ok_or("工具调用缺少 ID")?;
                         let name = call["function"]["name"]
@@ -233,6 +237,7 @@ struct StreamState {
     output: u64,
     finished: bool,
     include_usage: bool,
+    agent_blocks: Option<BTreeMap<u64, (Value, String)>>,
 }
 
 impl StreamState {
@@ -246,6 +251,30 @@ impl StreamState {
         let index = value["index"].as_u64().unwrap_or(0);
         let delta = &value["delta"];
         let block = &value["content_block"];
+        // Claude requires its signed thinking blocks, in order, in the next tool round.
+        if let Some(blocks) = &mut self.agent_blocks {
+            match kind {
+                "content_block_start" => { blocks.insert(index, (block.clone(), String::new())); }
+                "content_block_delta" => if let Some((block, input)) = blocks.get_mut(&index) {
+                    if delta["type"] == "input_json_delta" {
+                        input.push_str(delta["partial_json"].as_str().unwrap_or_default());
+                    } else {
+                        let key = match delta["type"].as_str() {
+                            Some("text_delta") => "text",
+                            Some("thinking_delta") => "thinking",
+                            Some("signature_delta") => "signature",
+                            _ => "",
+                        };
+                        if let Some(addition) = delta.get(key).and_then(Value::as_str) {
+                            let mut text = block[key].as_str().unwrap_or_default().to_owned();
+                            text.push_str(addition);
+                            block[key] = json!(text);
+                        }
+                    }
+                },
+                _ => {}
+            }
+        }
         match kind {
             "message_start" => {
                 let message = &value["message"];
@@ -284,6 +313,17 @@ impl StreamState {
             }
             "message_stop" => {
                 let mut frames = Vec::new();
+                if let Some(blocks) = self.agent_blocks.take().filter(|_| !self.tools.is_empty()) {
+                    let blocks = blocks.into_values().map(|(mut block, input)| {
+                        if !input.is_empty() {
+                            if let Ok(value) = serde_json::from_str::<Value>(&input) {
+                                block["input"] = value;
+                            }
+                        }
+                        block
+                    }).collect::<Vec<_>>();
+                    frames.push(self.chunk(json!({(AGENT_CONTENT):blocks}), None));
+                }
                 if !self.finished { frames.push(self.chunk(json!({}), Some("stop"))); }
                 if self.include_usage {
                     frames.push(json!({"id":self.id,"object":"chat.completion.chunk","created":self.created,"model":self.model,
@@ -306,6 +346,7 @@ pub async fn response(
     model: String,
     stream: bool,
     include_usage: bool,
+    agent: bool,
 ) -> Response {
     let status = upstream.status();
     if !status.is_success() {
@@ -339,7 +380,8 @@ pub async fn response(
     let mut bytes = upstream.bytes_stream();
     let body = async_stream::stream! {
         let mut state = StreamState { id: "chatcmpl-claude".into(), model, created: timestamp(),
-            tools: HashMap::new(), input: 0, output: 0, finished: false, include_usage };
+            tools: HashMap::new(), input: 0, output: 0, finished: false, include_usage,
+            agent_blocks: agent.then(BTreeMap::new) };
         let mut decoder = SseDecoder::default();
         while let Some(chunk) = bytes.next().await {
             let result = chunk.map_err(|_| "Claude 响应流中断").and_then(|chunk| decoder.push(&chunk));

@@ -34,18 +34,20 @@ export function LanPage({ nodes, save, overrides, saveOverride }: {
     <Head title="局域网节点" subtitle="监控局域网推理主机，从这台 Mac 远程加载或卸载模型。" actions={
       <Button kind="primary" disabled={saving} onClick={() => setDraft({ id: createId(), name: "", base_url: "http://", api_key: "", admin_token: "", enabled: false })}><Plus size={16} />添加节点</Button>
     } />
-    {draft && <form className="source-form" onSubmit={submit}>
-      <h2>节点配置</h2><SourceFields value={draft} change={setDraft}>
-        <label>Admin Token<input type="password" autoComplete="off" value={draft.admin_token} onChange={event => setDraft({ ...draft, admin_token: event.target.value })} /></label>
-      </SourceFields>
-      <div className="form-end"><Button onClick={() => setDraft(undefined)}>取消</Button><Button kind="primary" type="submit" disabled={saving}>{saving && <Loading />}保存节点</Button></div>
-    </form>}
-    {nodes.length === 0 && <Empty icon={<Network size={24} />} title="暂无局域网节点" detail="添加 OpenAI 兼容节点后即可查看状态和远程管理模型。" />}
-    <div className="card-stack">
-      {nodes.map(node => <LanCard key={`${node.id}:${node.enabled}:${node.base_url}`} node={node} saving={saving}
-        edit={() => setDraft(node)} overrides={overrides} saveOverride={saveOverride}
-        toggle={enabled => void persist(nodes.map(item => item.id === node.id ? { ...item, enabled } : item))}
-        remove={() => void persist(nodes.filter(item => item.id !== node.id))} />)}
+    <div className="page-content">
+      {draft && <form className="source-form" onSubmit={submit}>
+        <h2>节点配置</h2><SourceFields value={draft} change={setDraft}>
+          <label>Admin Token<input type="password" autoComplete="off" value={draft.admin_token} onChange={event => setDraft({ ...draft, admin_token: event.target.value })} /></label>
+        </SourceFields>
+        <div className="form-end"><Button onClick={() => setDraft(undefined)}>取消</Button><Button kind="primary" type="submit" disabled={saving}>{saving && <Loading />}保存节点</Button></div>
+      </form>}
+      {nodes.length === 0 && <Empty icon={<Network size={24} />} title="暂无局域网节点" detail="添加 OpenAI 兼容节点后即可查看状态和远程管理模型。" />}
+      <div className="card-stack">
+        {nodes.map(node => <LanCard key={`${node.id}:${node.enabled}:${node.base_url}`} node={node} saving={saving}
+          edit={() => setDraft(node)} overrides={overrides} saveOverride={saveOverride}
+          toggle={enabled => void persist(nodes.map(item => item.id === node.id ? { ...item, enabled } : item))}
+          remove={() => void persist(nodes.filter(item => item.id !== node.id))} />)}
+      </div>
     </div>
   </>;
 }

@@ -50,6 +50,9 @@ pub fn setup(app: &AppHandle, manager: LlamaManager) -> tauri::Result<()> {
     builder.build(app)?;
     tauri::async_runtime::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(2));
+        interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        let mut previous_title = String::new();
+        let mut previously_stopped = true;
         loop {
             interval.tick().await;
             if let Ok(snapshot) = manager.status().await {
@@ -79,9 +82,16 @@ pub fn setup(app: &AppHandle, manager: LlamaManager) -> tauri::Result<()> {
                     "starting" => format!("本机: 正在加载 {}", snapshot.active_alias),
                     _ => "本机: 休眠 (0 GB)".into(),
                 };
-                let _ = status.set_text(title);
-                let _ = load.set_enabled(snapshot.state == "stopped");
-                let _ = unload.set_enabled(snapshot.state != "stopped");
+                if title != previous_title {
+                    let _ = status.set_text(&title);
+                    previous_title = title;
+                }
+                let stopped = snapshot.state == "stopped";
+                if stopped != previously_stopped {
+                    let _ = load.set_enabled(stopped);
+                    let _ = unload.set_enabled(!stopped);
+                    previously_stopped = stopped;
+                }
             }
         }
     });

@@ -1,14 +1,22 @@
+mod agent;
+mod agent_commands;
+#[cfg(test)]
+mod agent_tests;
 mod anthropic;
 mod cloud;
 mod config;
+mod desktop;
 mod gateway;
 mod gguf;
 mod glm_usage;
+mod mcp;
 mod models;
+mod plugins;
 mod process;
 mod proxy;
 mod quota;
 mod services;
+mod skills;
 mod sse;
 mod tray;
 mod usage_db;
@@ -153,13 +161,7 @@ async fn preview_model_command(
     preset: ModelPreset,
 ) -> Result<String, String> {
     let config = manager.get_config().await;
-    let port = manager
-        .status()
-        .await?
-        .instances
-        .into_iter()
-        .find(|instance| instance.model_id == model_rel_path)
-        .map_or(manager.running_ports.llama_port, |instance| instance.port);
+    let port = manager.model_port(&model_rel_path).await;
     tokio::task::spawn_blocking(move || config.preview_command(&model_rel_path, preset, port))
         .await
         .map_err(|err| err.to_string())?
@@ -412,6 +414,12 @@ fn start_backend(app: &tauri::App) -> Result<(), String> {
     let config = Config::load_or_create().map_err(|err| format!("无法读取配置：{err}"))?;
     let auto_load = config.auto_load_on_startup;
     let lan = config.lan_access;
+    let skill_config = config.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        if let Err(error) = skills::directory(&skill_config) {
+            eprintln!("Could not initialize Skills directory: {error}");
+        }
+    });
     let manager = LlamaManager::new(config).map_err(|err| err.to_string())?;
     let port = manager.running_ports.proxy_port;
     let listener = tauri::async_runtime::block_on(proxy::bind_with_mode(port, lan)).map_err(|err| {
@@ -431,6 +439,17 @@ fn start_backend(app: &tauri::App) -> Result<(), String> {
     };
     app.manage(manager.clone());
     app.manage(monitor.clone());
+    let mut steps = manager.agent_steps.subscribe();
+    let agent_handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            match steps.recv().await {
+                Ok(step) => { let _ = agent_handle.emit("agent://step", step); }
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
+            }
+        }
+    });
     let mut alerts = manager.subscribe_alerts();
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move {
@@ -512,6 +531,26 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![
+            desktop::choose_workspace,
+            desktop::authorize_workspace_run,
+            desktop::revoke_workspace,
+            desktop::resolve_workspace_confirmation,
+            agent_commands::save_web_search,
+            agent_commands::test_web_search,
+            agent_commands::list_skills,
+            agent_commands::get_skill_source,
+            agent_commands::save_skill,
+            agent_commands::toggle_skill,
+            agent_commands::open_skills_dir,
+            agent_commands::list_mcp_servers,
+            agent_commands::get_mcp_server_config,
+            agent_commands::list_mcp_tool_names,
+            agent_commands::get_mcp_tool_schema,
+            agent_commands::upsert_mcp_server,
+            agent_commands::delete_mcp_server,
+            agent_commands::import_mcp_json,
+            agent_commands::toggle_mcp_server,
+            agent_commands::refresh_mcp_tools,
             get_startup_error,
             get_status,
             list_models,

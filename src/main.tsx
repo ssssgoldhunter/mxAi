@@ -1,46 +1,57 @@
 /// <reference types="vite/client" />
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { Activity, Boxes, Cloud, Gauge, MemoryStick, MessagesSquare, Network, ScrollText, Settings, Terminal, Trash2, TriangleAlert, X } from "lucide-react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { Activity, Gauge, MemoryStick, MessagesSquare, Plug, ScrollText, Settings, Terminal, Trash2, TriangleAlert, X } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import brand from "../src-tauri/icons/icon.png";
-import { commands, formatGb, gatewayUrl, toError, usePolling, type Config, type InstanceAlert, type Model, type SettingsPatch, type Status } from "./api";
+import { commands, formatGb, gatewayUrl, toError, usePolling, type Config, type InstanceAlert, type Model, type SettingsPatch, type Status, type WebSearchConfig } from "./api";
 import { LocalPage } from "./local";
-import { Playground } from "./playground";
 import { PortSettings } from "./settings";
 import { LanPage } from "./sources";
 import { CloudPage } from "./cloud";
 import { UsagePage } from "./usage";
-import { MemoryDigits, type Theme } from "./tactical";
+import { MagiNavigation, MemoryDigits, type SourceTab, type Theme } from "./tactical";
 import { Button, CopyButton, Empty, Head, Loading, Toggle } from "./ui";
 import "./styles.css";
 import "./tactical.css";
 
 const tabs = [
-  { id: "local", name: "本机模型", icon: Boxes },
-  { id: "lan", name: "局域网节点", icon: Network },
-  { id: "cloud", name: "云端 API", icon: Cloud },
   { id: "usage", name: "额度与流量监控", icon: Gauge },
   { id: "playground", name: "对话测试", icon: MessagesSquare },
+  { id: "plugins", name: "技能与插件", icon: Plug },
   { id: "logs", name: "运行日志", icon: ScrollText },
   { id: "settings", name: "设置", icon: Settings },
 ] as const;
-type Tab = (typeof tabs)[number]["id"];
+type Tab = SourceTab | (typeof tabs)[number]["id"];
+const Playground = lazy(() => import("./playground"));
+const PluginsPage = lazy(() => import("./plugins"));
 
 function App() {
   const [tab, setTab] = useState<Tab>("local");
+  const [playgroundOpened, setPlaygroundOpened] = useState(false);
   const [startupError, setStartupError] = useState("");
   const [config, setConfig] = useState<Config>();
+  const searchChanged = useCallback((web_search: WebSearchConfig) => {
+    setConfig(current => current && ({ ...current, web_search }));
+  }, []);
   const [models, setModels] = useState<Model[]>([]);
   const [actions, setActions] = useState<Record<string, boolean>>({});
   const [memoryWarnings, setMemoryWarnings] = useState<Record<string, string | undefined>>({});
   const [purging, setPurging] = useState(false);
   const [alert, setAlert] = useState<InstanceAlert>();
-  const [theme, setTheme] = useState<Theme>(() => localStorage.getItem("mixai-theme") === "nerv" ? "nerv" : "eva");
+  const [theme, setTheme] = useState<Theme>(() => {
+    const saved = localStorage.getItem("mixai-theme");
+    return saved === "eva-00" || saved === "nerv" ? "eva-00" : "eva-02";
+  });
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("mixai-theme", theme);
+    if (isTauri()) {
+      void getCurrentWindow().setTheme(theme === "eva-00" ? "light" : "dark").catch(error => console.warn("无法同步窗口外观", error));
+    }
   }, [theme]);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean }>();
   const [statusRevision, setStatusRevision] = useState(0);
@@ -144,7 +155,7 @@ function App() {
   const activeUrl = config && gatewayUrl(config.running_ports.proxy_port);
   return <div className="workbench">
     <StatusBar status={status} config={config} error={statusError}
-      theme={theme} toggleTheme={() => setTheme(current => current === "eva" ? "nerv" : "eva")}
+      theme={theme} changeTheme={setTheme}
       purging={purging} purge={() => void purge()} pending={actions} unload={path => void runAction(path, "unload")}
       changeLan={lan_access => void save({ lan_access })} />
     {alert && <div className="hazard-alert" role="alert"><TriangleAlert size={17} /><strong>ALERT: 模型异常终止</strong>
@@ -153,8 +164,15 @@ function App() {
     </div>}
     <aside className="sidebar">
       <nav aria-label="工作台">
+        <MagiNavigation current={tab} openSource={setTab} localModels={models.length}
+          running={status?.instances.filter(instance => instance.state === "running").length ?? 0}
+          lan={config?.remote_nodes.filter(node => node.enabled).length ?? 0}
+          cloud={config?.cloud_providers.filter(provider => provider.enabled).length ?? 0} />
         {tabs.map(({ id, name, icon: Icon }) => <button key={id} className={`navigation ${tab === id ? "nav-active" : ""}`}
-          aria-current={tab === id ? "page" : undefined} aria-label={name} title={name} onClick={() => setTab(id)}><Icon size={18} /><span>{name}</span></button>)}
+          aria-current={tab === id ? "page" : undefined} aria-label={name} title={name} onClick={() => {
+            if (id === "playground") setPlaygroundOpened(true);
+            setTab(id);
+          }}><Icon size={18} /><span>{name}</span></button>)}
       </nav>
       <div className="sidebar-footer">
         <div><span className="gateway-dot" data-live={!!status && !statusError} /> <strong>本地代理</strong></div>
@@ -163,12 +181,19 @@ function App() {
     </aside>
     <div className="workspace">
       <main className="workspace-main" data-page={tab}>
-        {config && <div className="page" hidden={tab !== "playground"}><Playground port={config.running_ports.proxy_port} active={tab === "playground"} /></div>}
+        {config && playgroundOpened && <div className="page" hidden={tab !== "playground"}>
+          <Suspense fallback={<Loading />}>
+            <Playground port={config.running_ports.proxy_port} active={tab === "playground"} webEnabled={config.web_search.enabled} />
+          </Suspense>
+        </div>}
         {tab !== "playground" && <div className="page">
           {tab === "logs" && <Logs />}
-          {config && tab === "local" && <LocalPage theme={theme} openSource={setTab} config={config} status={status} models={models} save={save} refresh={() => void refresh()} load={(path, force) => runAction(path, "load", force)} unload={path => runAction(path, "unload")} reload={path => runAction(path, "reload")} pending={actions} memoryWarnings={memoryWarnings} register={register} />}
+          {config && tab === "local" && <LocalPage theme={theme} config={config} status={status} models={models} save={save} refresh={() => void refresh()} load={(path, force) => runAction(path, "load", force)} unload={path => runAction(path, "unload")} reload={path => runAction(path, "reload")} pending={actions} memoryWarnings={memoryWarnings} register={register} />}
           {config && tab === "lan" && <LanPage nodes={config.remote_nodes} save={nodes => save({ remote_nodes: nodes })} overrides={config.model_overrides} saveOverride={save} />}
           {config && tab === "cloud" && <CloudPage config={config} save={save} />}
+          {config && tab === "plugins" && <Suspense fallback={<Loading />}>
+            <PluginsPage search={config.web_search} searchChanged={searchChanged} />
+          </Suspense>}
           {config && tab === "usage" && <UsagePage providers={config.cloud_providers} />}
           {config && tab === "settings" && <PortSettings config={config} save={save} />}
         </div>}
@@ -181,9 +206,9 @@ function App() {
   </div>;
 }
 
-function StatusBar({ status, config, error, theme, toggleTheme, pending, unload, purging, purge, changeLan }: {
+function StatusBar({ status, config, error, theme, changeTheme, pending, unload, purging, purge, changeLan }: {
   status?: Status; config?: Config; error: string;
-  theme: Theme; toggleTheme: () => void; pending: Record<string, boolean>;
+  theme: Theme; changeTheme: (theme: Theme) => void; pending: Record<string, boolean>;
   unload: (path: string) => void; purging: boolean; purge: () => void; changeLan: (enabled: boolean) => void;
 }) {
   const used = status?.system_active_memory_mb ?? 0;
@@ -195,13 +220,14 @@ function StatusBar({ status, config, error, theme, toggleTheme, pending, unload,
   const percent = total ? Math.min(100, Math.round(used / total * 100)) : null;
   return <header className="tactical-hud" aria-label="全局战术遥测">
     <div className="tactical-brand">
-      <div className="tactical-identity"><img src={brand} alt="" /><strong>mixAi</strong><span>TACTICAL GATEWAY</span></div>
-      <Button className="theme-selector" onClick={toggleTheme} aria-label={theme === "eva" ? "切换到 NERV MAGI" : "切换到 EVA-02 弐号机"}>
-        {theme === "eva" ? "EVA-02" : "NERV"} <span>{theme === "eva" ? "弐号機" : "MAGI"}</span>
-      </Button>
+      <div className="tactical-identity"><img src={brand} alt="" /><strong>mixAi</strong></div>
+      <div className="theme-selector" role="group" aria-label="界面主题">
+        <Button aria-pressed={theme === "eva-00"} onClick={() => changeTheme("eva-00")}>EVA-00</Button>
+        <Button aria-pressed={theme === "eva-02"} onClick={() => changeTheme("eva-02")}>EVA-02</Button>
+      </div>
     </div>
     <div className="hud-memory" data-level={color}>
-      <div className="memory-heading"><MemoryStick size={14} /><span>统一内存</span></div>
+      <div className="memory-heading"><MemoryStick size={14} /><span>系统统一内存</span></div>
       <div className="memory-gauge">
         <MemoryDigits percent={percent} />
         <div className="memory-track"><progress value={used} max={total || 1} aria-label="活跃物理内存" />
@@ -260,7 +286,7 @@ function Logs() {
     {(clearError || error) && <p className="inline-error">{clearError || error}</p>}
     <section className="log-panel">
       <header><Terminal size={17} /><strong>llama-server</strong><span>{lines.length} / 300</span></header>
-      {lines.length ? <pre ref={panel} onScroll={event => {
+      {lines.length ? <pre ref={panel} tabIndex={0} onScroll={event => {
         const element = event.currentTarget;
         stick.current = element.scrollHeight - element.scrollTop - element.clientHeight < 25;
       }}>{lines.join("\n")}</pre> : <Empty icon={<Terminal size={23} />} title="暂无日志" detail="本机模型启动后，运行输出会显示在这里。" />}

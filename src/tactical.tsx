@@ -1,6 +1,7 @@
-import { ArrowUpRight, Cloud, Cpu, Network } from "lucide-react";
+import { Cloud, Cpu, Network } from "lucide-react";
 
-export type Theme = "eva" | "nerv";
+export type Theme = "eva-00" | "eva-02";
+export type SourceTab = "local" | "lan" | "cloud";
 
 const segmentMasks = [
   "1111110", "0110000", "1101101", "1111001", "0110011",
@@ -17,19 +18,26 @@ export function MemoryDigits({ percent }: { percent: number | null }) {
   </span>;
 }
 
-export function MagiOverview({ running, lan, cloud, openSource }: {
-  running: number; lan: number; cloud: number; openSource: (source: "lan" | "cloud") => void;
+export function MagiNavigation({ current, localModels, running, lan, cloud, openSource }: {
+  current: string; localModels: number; running: number; lan: number; cloud: number;
+  openSource: (source: SourceTab) => void;
 }) {
-  return <div className="magi-overview" aria-label="MAGI 来源概览">
-    <div className="magi-links" aria-hidden="true"><i /><i /><i /></div>
-    <div className="magi-node magi-local" data-active={running > 0}>
-      <Cpu size={15} /><span>本机实例</span><strong>{running}</strong>
+  const nodes = [
+    { id: "local", name: "本机模型", label: "本机", value: localModels, detail: `GGUF 模型，${running} 个运行实例`, active: running > 0, icon: Cpu },
+    { id: "lan", name: "局域网节点", label: "局域网", value: lan, detail: "已启用节点", active: lan > 0, icon: Network },
+    { id: "cloud", name: "云端 API", label: "云端", value: cloud, detail: "已启用服务", active: cloud > 0, icon: Cloud },
+  ] as const;
+  return <section className="magi-panel" aria-labelledby="magi-heading">
+    <h2 id="magi-heading">MAGI <span>三贤者</span></h2>
+    <div className="magi-overview">
+      <div className="magi-links" aria-hidden="true"><i /><i /><i /></div>
+      {nodes.map(({ id, name, label, value, detail, active, icon: Icon }) => {
+        const accessibleLabel = `${name}，${value} 个${detail}`;
+        return <button key={id} type="button" className={`magi-node magi-${id}`} onClick={() => openSource(id)}
+          aria-current={current === id ? "page" : undefined} aria-label={accessibleLabel} title={accessibleLabel} data-active={active}>
+          <Icon size={13} aria-hidden="true" /><span>{label}</span><strong>{value}</strong>
+        </button>;
+      })}
     </div>
-    <button type="button" className="magi-node magi-lan" onClick={() => openSource("lan")} data-active={lan > 0}>
-      <Network size={15} /><span>已启用节点</span><strong>{lan}</strong><ArrowUpRight className="magi-arrow" size={11} />
-    </button>
-    <button type="button" className="magi-node magi-cloud" onClick={() => openSource("cloud")} data-active={cloud > 0}>
-      <Cloud size={15} /><span>已启用云端</span><strong>{cloud}</strong><ArrowUpRight className="magi-arrow" size={11} />
-    </button>
-  </div>;
+  </section>;
 }

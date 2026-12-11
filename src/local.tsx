@@ -1,15 +1,14 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Boxes, ChevronDown, Cpu, FolderOpen, Info, Play, RefreshCw, SlidersHorizontal, Terminal, TriangleAlert, Radio } from "lucide-react";
+import { Boxes, ChevronDown, FolderOpen, Info, Play, RefreshCw, SlidersHorizontal, Terminal, TriangleAlert, Radio } from "lucide-react";
 import { commands, fileName, formatGb, toError, type Config, type Model, type Preset, type SettingsPatch, type Status } from "./api";
 import { DirectoryDialog, Inspector, ServiceDialog } from "./discovery";
 import { ModelOverrideEditor } from "./modelOverride";
 import { Button, CopyButton, Empty, Loading, Toggle } from "./ui";
-import { MagiOverview, type Theme } from "./tactical";
+import type { Theme } from "./tactical";
 
 interface Props {
   theme: Theme;
-  openSource: (source: "lan" | "cloud") => void;
   config: Config;
   status?: Status;
   models: Model[];
@@ -23,122 +22,114 @@ interface Props {
   register: (port: number) => Promise<boolean>;
 }
 
-export function LocalPage({ theme, openSource, config, status, models, refresh, save, load, unload, reload, pending, memoryWarnings, register }: Props) {
+export function LocalPage({ theme, config, status, models, refresh, save, load, unload, reload, pending, memoryWarnings, register }: Props) {
   const [openModel, setOpenModel] = useState("");
   const [details, setDetails] = useState<Model>();
   const [dialog, setDialog] = useState<"directories" | "services">();
   const [serviceModel, setServiceModel] = useState("");
-  const [pendingMode, setPendingMode] = useState(false);
-  const ttl = config.idle_ttl_seconds;
-  const running = status?.instances.filter(instance => instance.state === "running").length ?? 0;
+  const [savingStartup, setSavingStartup] = useState(false);
+  const missingStartupModel = config.auto_load_on_startup && !models.some(model => model.relative_path === config.active_model);
 
-  async function mode(seconds: number) {
-    setPendingMode(true);
-    try { await save({ idle_ttl_seconds: seconds }); } finally { setPendingMode(false); }
+  async function changeStartup(modelId?: string) {
+    setSavingStartup(true);
+    try {
+      await save(modelId ? { active_model: modelId, auto_load_on_startup: true } : { auto_load_on_startup: false });
+    } finally { setSavingStartup(false); }
   }
 
   return <>
     <header className="local-hero">
       <div className="local-hero-main">
-        <div className="unit-mark">{theme === "eva" ? "EVA-02 / 弐号機" : "NERV / MAGI"}</div>
+        <div className="unit-mark">{theme === "eva-00" ? "EVA-00 / 零号機" : "EVA-02 / 弐号機"}</div>
         <h1>本机模型</h1>
-        <div className="local-hero-metrics"><span><strong>{models.length}</strong> 个 GGUF 模型</span>
-          {theme === "eva" && <span><strong>{running}</strong> 个运行实例</span>}
-        </div>
+        <div className="local-hero-metrics"><span><strong>{models.length}</strong> 个 GGUF 模型</span></div>
         <div className="actions">
           <Button onClick={() => setDialog("directories")}><FolderOpen size={15} />扫描目录管理</Button>
           <Button onClick={() => setDialog("services")}><Radio size={15} />发现本机服务</Button>
           <Button onClick={refresh} aria-label="重新扫描模型" title="重新扫描模型"><RefreshCw size={15} /></Button>
         </div>
       </div>
-      {theme === "eva" ? <div className="eva-illustration" aria-hidden="true"><i /><span /></div> : <MagiOverview running={running}
-        lan={config.remote_nodes.filter(node => node.enabled).length}
-        cloud={config.cloud_providers.filter(provider => provider.enabled).length} openSource={openSource} />}
+      <div className="eva-illustration" aria-hidden="true"><i /><span /></div>
     </header>
     {dialog === "directories" && <DirectoryDialog config={config} save={save} close={() => setDialog(undefined)} />}
     {dialog === "services" && <ServiceDialog config={config} register={register} save={save} close={() => setDialog(undefined)} />}
     {details && <Inspector key={details.relative_path} model={details} config={config} status={status} save={save} close={() => setDetails(undefined)} />}
-    <section className="mode-panel fleet-defaults">
-      <div className="section-heading"><Cpu size={18} /><h2>默认内存策略</h2></div>
-      <label className="fleet-mode">空闲卸载<select value={ttl} disabled={pendingMode} onChange={event => void mode(Number(event.target.value))}>
-        {![0, 300, 600, 900, 1800].includes(ttl) && <option value={ttl}>{ttl} 秒</option>}
-        <option value={0}>内存常驻</option>
-        {[5, 10, 15, 30].map(minutes => <option key={minutes} value={minutes * 60}>JIT · {minutes} 分钟</option>)}
-      </select></label>
-      <Toggle checked={config.auto_load_on_startup} onChange={auto_load_on_startup => void save({ auto_load_on_startup })}>启动时加载 {config.presets[config.active_model]?.alias || fileName(config.active_model)}</Toggle>
-    </section>
-    <section className="inventory">
-      <div className="inventory-title"><h2>模型目录</h2></div>
-      {models.length === 0 && <Empty icon={<Boxes size={23} />} title="未扫描到模型" detail="将 GGUF 文件放入模型目录后，点击扫描模型。" />}
-      {models.map(model => {
-        const id = model.relative_path;
-        const instance = status?.instances.find(item => item.model_id === id);
-        const settings = config.presets[id];
-        const memoryWarning = memoryWarnings[id];
-        const override = config.model_overrides[`local/${id}`];
-        const startup = config.auto_load_on_startup && config.active_model === id;
-        const modelTtl = settings?.idle_ttl_seconds ?? ttl;
-        const thinking = settings?.enable_thinking ?? true;
-        const alias = override?.alias || model.alias;
-        return <article className={`model-card ${instance ? "active-card" : ""}`} key={id}>
-          <div className="model-card-top">
-            <span className="model-icon"><Boxes size={20} /></span>
-            <div className="model-name"><div><h3>{alias}</h3>
-              {override?.enabled === false && <span className="badge">网关已禁用</span>}{startup && <span className="badge">启动时加载</span>}
-            </div><code title={id}>{id}</code></div>
-            <span className="model-telemetry" data-state={instance?.state ?? "stopped"}>
-              {instance?.state === "running" ? `ACTIVE :${instance.port} · ${formatGb(instance.rss_mb / 1024)}` : instance ? `${instance.state.toUpperCase()} :${instance.port}` : "STANDBY"}
-            </span>
-          </div>
-          <div className="model-card-bottom">
-            <div className="model-meta"><span><strong>{formatGb(model.size_gb)}</strong> 总大小</span><span><strong>{model.found_shards < model.shard_count ? `${model.found_shards}/${model.shard_count}` : model.shard_count}</strong> 分片</span></div>
-            <div className="actions">
-              <Button kind="quiet" disabled={startup} onClick={() => void save({ active_model: id, auto_load_on_startup: true })}>设为启动自加载</Button>
-              <Button onClick={() => setDetails(model)}><Info size={15} />详情</Button>
-              <Button onClick={() => setOpenModel(openModel === id ? "" : id)} aria-expanded={openModel === id}><SlidersHorizontal size={15} />参数配置<ChevronDown size={14} /></Button>
-              {instance ? <Button disabled={pending[id] || instance.state === "stopping"} onClick={() => void unload(id)}>卸载</Button>
-                : <Button kind="primary" disabled={pending[id]} onClick={() => void load(id)}>{pending[id] ? <Loading /> : <Play size={15} />}启动</Button>}
+    <div className="page-content">
+      <section className="inventory">
+        <div className="inventory-title"><h2>模型目录</h2></div>
+        {missingStartupModel && <div className="actions missing-startup">
+          <span>未找到启动自加载模型 {fileName(config.active_model)}</span>
+          <Button kind="quiet" disabled={savingStartup} onClick={() => void changeStartup()}>关闭自加载</Button>
+        </div>}
+        {models.length === 0 && <Empty icon={<Boxes size={23} />} title="未扫描到模型" detail="将 GGUF 文件放入模型目录后，点击扫描模型。" />}
+        {models.map(model => {
+          const id = model.relative_path;
+          const instance = status?.instances.find(item => item.model_id === id);
+          const settings = config.presets[id];
+          const memoryWarning = memoryWarnings[id];
+          const override = config.model_overrides[`local/${id}`];
+          const startup = config.auto_load_on_startup && config.active_model === id;
+          const modelTtl = settings?.idle_ttl_seconds ?? config.idle_ttl_seconds;
+          const thinking = settings?.enable_thinking ?? true;
+          const alias = override?.alias || model.alias;
+          return <article className={`model-card ${instance ? "active-card" : ""}`} key={id}>
+            <div className="model-card-top">
+              <span className="model-icon"><Boxes size={20} /></span>
+              <div className="model-name"><div><h3>{alias}</h3>
+                {override?.enabled === false && <span className="badge">网关已禁用</span>}
+              </div><code title={id}>{id}</code></div>
+              <span className="model-telemetry" data-state={instance?.state ?? "stopped"}>
+                {instance?.state === "running" ? `ACTIVE :${instance.port} · ${formatGb(instance.rss_mb / 1024)}` : instance ? `${instance.state.toUpperCase()} :${instance.port}` : "STANDBY"}
+              </span>
             </div>
-          </div>
-          {memoryWarning && !instance && <div className="model-memory-warning">
-            <TriangleAlert size={18} aria-hidden="true" />
-            <p role="alert">{memoryWarning}</p>
-            <Button kind="danger" disabled={pending[id]} onClick={() => void load(id, true)}>强制启动（忽略阈值）</Button>
-          </div>}
-          <div className="model-controls">
-            <Toggle checked={modelTtl === 0} onChange={on => void save({ local_runtime: [id, { idle_ttl_seconds: on ? 0 : ttl || 600 }] })}>
-              {modelTtl === 0 ? "内存常驻 (TTL=0)" : "JIT 按需"}
-            </Toggle>
-            {modelTtl > 0 && <label className="model-timeout"><span className="visually-hidden">实例空闲卸载时限</span>
-              <select value={modelTtl} onChange={event => void save({ local_runtime: [id, { idle_ttl_seconds: Number(event.target.value) }] })}>
-                {![300, 600, 900, 1800].includes(modelTtl) && <option value={modelTtl}>{modelTtl} 秒</option>}
-                {[5, 10, 15, 30].map(minutes => <option key={minutes} value={minutes * 60}>{minutes} 分钟</option>)}
-              </select>
-            </label>}
-            <Toggle checked={thinking} onChange={enable_thinking => void save({ local_runtime: [id, { enable_thinking }] })}>
-              {thinking ? "THINKING: ON" : "THINKING: OFF"}
-            </Toggle>
-            {instance?.state === "running" && <small>CTX {instance.context_length.toLocaleString("en-US")}</small>}
-            {instance?.idle_remaining_seconds != null && <small>{instance.idle_remaining_seconds}s 后卸载</small>}
-          </div>
-          {openModel === id && <PresetEditor model={model} preset={settings} legacyContext={override?.context_length}
-            save={save} running={instance?.state === "running"} reload={() => reload(id)} resident={modelTtl === 0} />}
-        </article>;
-      })}
-    </section>
-    {config.local_services.length > 0 && <section className="inventory">
-      <div className="inventory-title"><h2>已纳管的本机服务</h2><span>{config.local_services.length} 个服务</span></div>
-      {config.local_services.map(service => <article className="model-card" key={service.port}>
-        <div className="section-heading"><span className="feature-icon"><Radio size={18} /></span><div><h2>{service.name} · {service.port}</h2><p>由本机服务提供</p></div></div>
-        {service.models.map(model => {
-          const key = `service/${service.port}/${model}`;
-          return <div className="managed-model" key={key}>
-            <div className="tool-line"><code>{config.model_overrides[key]?.alias || model}</code><Button kind="quiet" onClick={() => setServiceModel(serviceModel === key ? "" : key)} aria-expanded={serviceModel === key}><SlidersHorizontal size={15} />配置</Button></div>
-            {serviceModel === key && <ModelOverrideEditor modelKey={key} value={config.model_overrides[key]} save={save} expose />}
-          </div>;
+            <div className="model-card-bottom">
+              <div className="model-meta"><span><strong>{formatGb(model.size_gb)}</strong> 总大小</span><span><strong>{model.found_shards < model.shard_count ? `${model.found_shards}/${model.shard_count}` : model.shard_count}</strong> 分片</span></div>
+              <div className="actions">
+                <Button onClick={() => setDetails(model)}><Info size={15} />详情</Button>
+                <Button onClick={() => setOpenModel(openModel === id ? "" : id)} aria-expanded={openModel === id}><SlidersHorizontal size={15} />参数配置<ChevronDown size={14} /></Button>
+                {instance ? <Button disabled={pending[id] || instance.state === "stopping"} onClick={() => void unload(id)}>卸载</Button>
+                  : <Button kind="primary" disabled={pending[id]} onClick={() => void load(id)}>{pending[id] ? <Loading /> : <Play size={15} />}启动</Button>}
+              </div>
+            </div>
+            {memoryWarning && !instance && <div className="model-memory-warning">
+              <TriangleAlert size={18} aria-hidden="true" />
+              <p role="alert">{memoryWarning}</p>
+              <Button kind="danger" disabled={pending[id]} onClick={() => void load(id, true)}>强制启动（忽略阈值）</Button>
+            </div>}
+            <div className="model-controls">
+              <label className="model-timeout">内存策略
+                <select value={modelTtl} onChange={event => void save({ local_runtime: [id, { idle_ttl_seconds: Number(event.target.value) }] })}>
+                  <option value={0}>内存常驻</option>
+                  {![0, 300, 600, 900, 1800].includes(modelTtl) && <option value={modelTtl}>空闲 {modelTtl} 秒后卸载</option>}
+                  {[5, 10, 15, 30].map(minutes => <option key={minutes} value={minutes * 60}>空闲 {minutes} 分钟后卸载</option>)}
+                </select>
+              </label>
+              <Toggle checked={startup} disabled={savingStartup} onChange={on => void changeStartup(on ? id : undefined)}>启动自加载</Toggle>
+              <Toggle checked={thinking} onChange={enable_thinking => void save({ local_runtime: [id, { enable_thinking }] })}>
+                {thinking ? "THINKING: ON" : "THINKING: OFF"}
+              </Toggle>
+              {instance?.state === "running" && <small>CTX {instance.context_length.toLocaleString("en-US")}</small>}
+              {instance?.idle_remaining_seconds != null && <small>{instance.idle_remaining_seconds}s 后卸载</small>}
+            </div>
+            {openModel === id && <PresetEditor model={model} preset={settings} legacyContext={override?.context_length}
+              save={save} running={instance?.state === "running"} reload={() => reload(id)} resident={modelTtl === 0} />}
+          </article>;
         })}
-      </article>)}
-    </section>}
+      </section>
+      {config.local_services.length > 0 && <section className="inventory">
+        <div className="inventory-title"><h2>已纳管的本机服务</h2><span>{config.local_services.length} 个服务</span></div>
+        {config.local_services.map(service => <article className="model-card" key={service.port}>
+          <div className="section-heading"><span className="feature-icon"><Radio size={18} /></span><div><h2>{service.name} · {service.port}</h2><p>由本机服务提供</p></div></div>
+          {service.models.map(model => {
+            const key = `service/${service.port}/${model}`;
+            return <div className="managed-model" key={key}>
+              <div className="tool-line"><code>{config.model_overrides[key]?.alias || model}</code><Button kind="quiet" onClick={() => setServiceModel(serviceModel === key ? "" : key)} aria-expanded={serviceModel === key}><SlidersHorizontal size={15} />配置</Button></div>
+              {serviceModel === key && <ModelOverrideEditor modelKey={key} value={config.model_overrides[key]} save={save} expose />}
+            </div>;
+          })}
+        </article>)}
+      </section>}
+    </div>
   </>;
 }
 
