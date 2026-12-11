@@ -430,7 +430,7 @@ fn start_backend(app: &tauri::App) -> Result<(), String> {
         }
     })?;
     let monitor = CloudMonitor::default();
-    let usage_db = match usage_db::UsageDb::open(std::path::Path::new(usage_db::USAGE_DB_PATH)) {
+    let usage_db = match usage_db::UsageDb::open(&config::usage_db_path()) {
         Ok(db) => Some(db),
         Err(err) => {
             eprintln!("Cannot open local usage database: {err}");

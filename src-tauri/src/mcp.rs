@@ -312,17 +312,30 @@ impl Session {
         let transport = if config.transport == "stdio" {
             let mut command = Command::new(config.command.as_deref().unwrap());
             let path = std::env::var("PATH").unwrap_or_default();
+            #[cfg(unix)]
+            let path_env = format!("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{path}");
+            #[cfg(windows)]
+            let path_env = path;
+            #[cfg(unix)]
+            let stdio_env: &[&str] = &["HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "SHELL"];
+            #[cfg(windows)]
+            let stdio_env: &[&str] = &[
+                "USERNAME",
+                "USERPROFILE",
+                "LANG",
+                "TEMP",
+                "TMP",
+                "SystemRoot",
+                "COMSPEC",
+            ];
             command
                 .args(&config.args)
                 .env_clear()
-                .env(
-                    "PATH",
-                    format!("/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:{path}"),
-                )
+                .env("PATH", path_env)
                 .envs(
-                    ["HOME", "USER", "LOGNAME", "LANG", "TMPDIR", "SHELL"]
-                        .into_iter()
-                        .filter_map(|key| std::env::var_os(key).map(|value| (key, value))),
+                    stdio_env
+                        .iter()
+                        .filter_map(|key| std::env::var_os(key).map(|value| (*key, value))),
                 )
                 .envs(&config.env)
                 .stdin(Stdio::piped())

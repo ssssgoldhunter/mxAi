@@ -6,8 +6,6 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const USAGE_DB_PATH: &str = "/Users/limeng/workspaces/LocalAI/data/usage.db";
-
 #[derive(Clone)]
 pub struct UsageDb(Arc<Mutex<Connection>>);
 
