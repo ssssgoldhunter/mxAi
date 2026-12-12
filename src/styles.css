@@ -159,8 +159,14 @@ textarea { resize: vertical; }
 .remote-metrics { display: grid; grid-template-columns: .7fr 1.2fr 1.3fr; gap: 6px; margin: 10px 0; }
 .remote-metrics span { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 5px; background: var(--raised); color: var(--muted); padding: 6px 7px; border-radius: 0; font-size: 11px; overflow-wrap: anywhere; }
 .remote-metrics strong { color: var(--text); }
+.remote-metrics [data-slot-busy="true"] { background: var(--accent-surface); }
+.remote-metrics [data-slot-busy="true"] strong { color: var(--accent); }
 .source-actions, .provider-actions { display: flex; align-items: center; gap: 8px; }
 .source-actions select { flex: 1; }
+.lan-actions, .lan-test-result .source-actions { flex-wrap: wrap; margin-top: 9px; }
+.lan-test-result, .lan-speed-result { color: var(--muted); font-size: 12px; }
+.lan-test-result { margin-top: 10px; overflow-wrap: anywhere; }
+.lan-test-result p + p { margin-top: 4px; }
 .provider-actions { justify-content: space-between; margin-top: 10px; }
 .provider-models { display: flex; flex-wrap: wrap; gap: 6px; color: var(--muted); font-size: 12px; }
 .provider-models code { overflow-wrap: anywhere; background: var(--raised); border-radius: 0; padding: 3px 6px; color: var(--cyan); }

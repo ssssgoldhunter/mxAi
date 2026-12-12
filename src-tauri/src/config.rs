@@ -185,6 +185,8 @@ pub struct RemoteNode {
     pub name: String,
     pub base_url: String,
     #[serde(default)]
+    pub no_auto_v1: bool,
+    #[serde(default)]
     pub api_key: String,
     #[serde(default)]
     pub admin_token: String,
@@ -341,6 +343,7 @@ impl Default for Config {
                 id: "win11-12400t".into(),
                 name: "Win11-12400T".into(),
                 base_url: format!("http://192.168.50.17:{proxy_port}"),
+                no_auto_v1: false,
                 api_key: String::new(),
                 admin_token: String::new(),
                 enabled: false,
@@ -501,11 +504,13 @@ impl Config {
             self.remote_nodes
                 .iter()
                 .map(|item| (&item.id, &item.name, &item.base_url)),
+            |base| crate::lan::normalize_lan_urls(base).map(drop),
         )?;
         validate_sources(
             self.cloud_providers
                 .iter()
                 .map(|item| (&item.id, &item.name, &item.base_url)),
+            |base| upstream_url(base).map(drop),
         )?;
         for provider in &self.cloud_providers {
             if provider.daily_request_limit == Some(0) || provider.monthly_token_limit == Some(0) {
@@ -693,6 +698,7 @@ pub fn upstream_url(base: &str) -> Result<reqwest::Url, String> {
 
 fn validate_sources<'a>(
     sources: impl Iterator<Item = (&'a String, &'a String, &'a String)>,
+    validate_url: impl Fn(&str) -> Result<(), String>,
 ) -> Result<(), String> {
     let mut ids = std::collections::HashSet::new();
     for (id, name, base) in sources {
@@ -707,7 +713,7 @@ fn validate_sources<'a>(
         if name.trim().is_empty() {
             return Err("来源名称不能为空".to_owned());
         }
-        upstream_url(base).map_err(|err| format!("{name}：{err}"))?;
+        validate_url(base).map_err(|err| format!("{name}：{err}"))?;
     }
     Ok(())
 }

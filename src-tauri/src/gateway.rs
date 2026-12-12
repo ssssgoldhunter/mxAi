@@ -1,8 +1,9 @@
 use crate::cloud;
 use crate::config::{
-    upstream_url, CloudProvider, Config, LocalService, ModelOverride, Protocol, RemoteNode,
+    CloudProvider, Config, LocalService, ModelOverride, Protocol, RemoteNode,
     DEFAULT_CONTEXT_LENGTH,
 };
+use crate::lan::{self, LanProbes, LanStatus};
 use crate::models::scan_models;
 use crate::process::RunningPorts;
 use crate::usage_db::UsageSource;
@@ -13,7 +14,7 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::Duration;
 
-const PROBE_TIMEOUT: Duration = Duration::from_secs(4);
+const PROBE_TIMEOUT: Duration = Duration::from_secs(3);
 const LOAD_TIMEOUT: Duration = Duration::from_secs(130);
 
 #[derive(Serialize)]
@@ -31,6 +32,10 @@ pub struct CatalogModel {
 enum Target {
     Local {
         path: String,
+    },
+    Lan {
+        url: Url,
+        key: String,
     },
     External {
         base: String,
@@ -80,14 +85,6 @@ pub struct ChatRoute {
     pub usage_source: Option<UsageSource>,
 }
 
-fn lan_admin_endpoint(base: &str, path: &str) -> Result<Url, String> {
-    let mut url = upstream_url(base)?;
-    let prefix = url.path().trim_end_matches('/');
-    let prefix = prefix.strip_suffix("/v1").unwrap_or(prefix);
-    url.set_path(&format!("{prefix}/admin/{path}"));
-    Ok(url)
-}
-
 pub enum RemoteAction<'a> {
     Status,
     Models,
@@ -107,17 +104,12 @@ pub async fn remote_admin(
         .find(|node| node.id == id && node.enabled)
         .ok_or_else(|| "局域网节点不存在或未启用".to_owned())?;
     let (method, endpoint, timeout) = match action {
-        RemoteAction::Status => (Method::GET, "status", PROBE_TIMEOUT),
-        RemoteAction::Models => (Method::GET, "models", PROBE_TIMEOUT),
-        RemoteAction::Load(_) => (Method::POST, "model/load", LOAD_TIMEOUT),
-        RemoteAction::Unload => (Method::POST, "model/unload", Duration::from_secs(10)),
+        RemoteAction::Status => (Method::GET, "admin/status", PROBE_TIMEOUT),
+        RemoteAction::Models => (Method::GET, "admin/models", PROBE_TIMEOUT),
+        RemoteAction::Load(_) => (Method::POST, "admin/model/load", LOAD_TIMEOUT),
+        RemoteAction::Unload => (Method::POST, "admin/model/unload", Duration::from_secs(10)),
     };
-    let url = lan_admin_endpoint(&node.base_url, endpoint)?;
-    let mut request = client.request(method, url).timeout(timeout);
-    if !node.admin_token.is_empty() {
-        request = cloud::authorize(request, Protocol::Openai, &node.admin_token)
-            .header("X-Admin-Token", &node.admin_token);
-    }
+    let mut request = lan::admin_request(client, node, method, endpoint, timeout)?;
     if let RemoteAction::Load(path) = action {
         request = request.json(&json!({ "model_rel_path": path }));
     }
@@ -193,20 +185,27 @@ fn external_route(
     }
 }
 
-fn lan_route(config: &Config, node: &RemoteNode, model: String) -> Route {
-    external_route(
+fn lan_route(
+    config: &Config,
+    node: &RemoteNode,
+    base: &Url,
+    model: String,
+    context_length: Option<u32>,
+) -> Route {
+    let mut route = external_route(
         config,
         "lan",
         format!("lan/{}/{model}", node.id),
         &node.name,
         model,
-        Target::External {
-            base: node.base_url.clone(),
-            key: node.api_key.clone(),
-            protocol: Protocol::Openai,
+        Target::Lan {
+            url: lan::endpoint(base, "chat/completions"),
+            key: node.api_key.trim().to_owned(),
         },
         Thinking::Unspecified,
-    )
+    );
+    route.override_.context_length = context_length.or(route.override_.context_length);
+    route
 }
 
 fn cloud_route(config: &Config, provider: &CloudProvider, model: String) -> Route {
@@ -283,25 +282,27 @@ fn cloud_routes(config: &Config) -> impl Iterator<Item = Route> + '_ {
         })
 }
 
-async fn lan_routes(client: &Client, config: &Config) -> Vec<Route> {
+async fn lan_routes(client: &Client, probes: &LanProbes, config: &Config) -> Vec<Route> {
     join_all(
         config
             .remote_nodes
             .iter()
             .filter(|node| node.enabled)
             .map(|node| async move {
-                cloud::fetch_models(
-                    client,
-                    &node.base_url,
-                    Protocol::Openai,
-                    &node.api_key,
-                    PROBE_TIMEOUT,
-                )
-                .await
-                .unwrap_or_default()
-                .into_iter()
-                .map(|model| lan_route(config, node, model))
-                .collect::<Vec<_>>()
+                let Ok(probe) = probes.probe(client, node, false).await else {
+                    return Vec::new();
+                };
+                if probe.status != LanStatus::Online {
+                    return Vec::new();
+                }
+                let Ok(base) = Url::parse(&probe.openai_base_url) else {
+                    return Vec::new();
+                };
+                probe
+                    .models
+                    .into_iter()
+                    .map(|model| lan_route(config, node, &base, model.id, model.context_length))
+                    .collect()
             }),
     )
     .await
@@ -310,8 +311,13 @@ async fn lan_routes(client: &Client, config: &Config) -> Vec<Route> {
     .collect()
 }
 
-async fn all_routes(client: &Client, config: &Config, ports: RunningPorts) -> Vec<Route> {
-    let (local, lan) = tokio::join!(local_routes(config), lan_routes(client, config));
+async fn all_routes(
+    client: &Client,
+    probes: &LanProbes,
+    config: &Config,
+    ports: RunningPorts,
+) -> Vec<Route> {
+    let (local, lan) = tokio::join!(local_routes(config), lan_routes(client, probes, config));
     local
         .into_iter()
         .chain(lan)
@@ -321,8 +327,13 @@ async fn all_routes(client: &Client, config: &Config, ports: RunningPorts) -> Ve
         .collect()
 }
 
-pub async fn catalog(client: &Client, config: &Config, ports: RunningPorts) -> Vec<CatalogModel> {
-    let routes = all_routes(client, config, ports).await;
+pub async fn catalog(
+    client: &Client,
+    probes: &LanProbes,
+    config: &Config,
+    ports: RunningPorts,
+) -> Vec<CatalogModel> {
+    let routes = all_routes(client, probes, config, ports).await;
     let mut counts = HashMap::new();
     for route in &routes {
         if let Some(alias) = route.short_alias() {
@@ -334,7 +345,7 @@ pub async fn catalog(client: &Client, config: &Config, ports: RunningPorts) -> V
         .map(|route| CatalogModel {
             id: route
                 .short_alias()
-                .filter(|alias| counts[*alias] == 1)
+                .filter(|alias| route.source != "lan" && counts[*alias] == 1)
                 .unwrap_or(&route.key)
                 .to_owned(),
             object: "model",
@@ -371,6 +382,11 @@ impl Route {
         }
         let endpoint = match self.target {
             Target::Local { path } => ChatEndpoint::Local { path },
+            Target::Lan { url, key } => ChatEndpoint::External {
+                url,
+                key,
+                protocol: Protocol::Openai,
+            },
             Target::External {
                 base,
                 key,
@@ -431,6 +447,7 @@ impl Route {
 
 pub async fn route_chat(
     client: &Client,
+    probes: &LanProbes,
     config: &Config,
     ports: RunningPorts,
     requested: &str,
@@ -442,12 +459,13 @@ pub async fn route_chat(
     {
         match source {
             "lan" => {
-                return config
+                let node = config
                     .remote_nodes
                     .iter()
                     .find(|node| node.enabled && node.id == id && !name.is_empty())
-                    .ok_or_else(unknown)
-                    .and_then(|node| lan_route(config, node, name.into()).chat())
+                    .ok_or_else(unknown)?;
+                let base = probes.chat_base(client, node).await?;
+                return lan_route(config, node, &base, name.into(), None).chat();
             }
             "cloud" => {
                 return cloud_routes(config)
@@ -484,7 +502,7 @@ pub async fn route_chat(
         .iter()
         .any(|(key, value)| key.starts_with("lan/") && value.enabled && value.alias == requested);
     if !known_alias || possible_lan_alias {
-        configured.extend(lan_routes(client, config).await);
+        configured.extend(lan_routes(client, probes, config).await);
     }
     let mut short = configured
         .iter()

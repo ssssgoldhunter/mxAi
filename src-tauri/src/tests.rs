@@ -517,6 +517,7 @@ async fn cloud_quota_comes_from_upstream_and_only_local_and_lan_write_usage() {
             base_url: format!("{origin}/v1"),
             api_key: String::new(),
             admin_token: String::new(),
+            no_auto_v1: false,
             enabled: true,
         }],
         local_services: vec![crate::config::LocalService {
