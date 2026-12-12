@@ -188,7 +188,8 @@ async fn health() -> Json<Value> {
 
 async fn openai_models(State(manager): State<LlamaManager>) -> Json<Value> {
     let config = manager.get_config().await;
-    let models = gateway::catalog(&manager.client, &config, manager.running_ports).await;
+    let models =
+        gateway::catalog(&manager.client, &manager.lan_probes, &config, manager.running_ports).await;
     Json(json!({ "object": "list", "data": models }))
 }
 
@@ -260,6 +261,7 @@ async fn forward_chat(forward: ChatForward, mut payload: Value) -> Response {
     let config = manager.get_config().await;
     let route = match gateway::route_chat(
         &manager.client,
+        &manager.lan_probes,
         &config,
         manager.running_ports,
         requested,

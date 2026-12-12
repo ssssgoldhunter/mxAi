@@ -74,7 +74,7 @@ export interface Source {
   enabled: boolean;
 }
 
-export interface RemoteNode extends Source { admin_token: string }
+export interface RemoteNode extends Source { admin_token: string; no_auto_v1: boolean }
 export type Protocol = "openai" | "anthropic";
 export interface CloudProvider extends Source {
   models: string[];
@@ -243,6 +243,9 @@ export const commands = {
   clearLogs: () => invoke<void>("clear_logs"),
   remoteStatus: (id: string) => invoke<RemoteStatus>("get_remote_status", { id }),
   remoteModels: (id: string) => invoke<RemoteModel[] | { data: RemoteModel[] }>("get_remote_models", { id }),
+  lanProbe: (id: string, force = false) => invoke<LanProbe>("get_lan_probe", { id, force }),
+  testLanNode: (node: RemoteNode) => invoke<LanProbe>("test_lan_node", { node }),
+  measureLanChat: (node: RemoteNode, model: string) => invoke<ChatSpeed>("measure_lan_chat", { node, model }),
   remoteLoad: (id: string, modelRelPath: string) => invoke<void>("remote_load_model", { id, modelRelPath }),
   remoteUnload: (id: string) => invoke<void>("remote_unload_model", { id }),
   commonDirs: () => invoke<string[]>("detect_common_model_dirs"),
@@ -280,6 +283,38 @@ export const commands = {
 
 export type RemoteModel = Partial<Model> & { id?: string };
 export type RemoteStatus = Partial<Status> & { cpu_usage_percent?: number; cpu_percent?: number; loaded_model?: string };
+
+interface LanEndpointCheck {
+  path: string;
+  status_code: number | null;
+  error: string | null;
+}
+
+export interface LanProbe {
+  status: "online" | "loading" | "offline";
+  node_kind: "managed" | "llama_server" | "ollama" | "openai";
+  rtt_ms: number | null;
+  openai_base_url: string;
+  health: LanEndpointCheck;
+  model_list: LanEndpointCheck;
+  slots_check: LanEndpointCheck;
+  models: { id: string; context_length: number | null }[];
+  slots: {
+    total_slots: number;
+    busy_slots: number;
+    slot_ctx: number | null;
+    active_tasks: { id: number | null; n_past: number | null; n_predict: number | null }[];
+  } | null;
+  ollama_models: { id: string; size_vram: number | null; context_length: number | null }[];
+  managed_status: RemoteStatus | null;
+  managed_models: RemoteModel[];
+}
+
+export interface ChatSpeed {
+  ttft_ms: number | null;
+  tokens_per_second: number | null;
+  chunks_per_second: number | null;
+}
 
 export const labels: Record<EngineState, string> = { stopped: "休眠", starting: "加载中", running: "运行中" };
 export const fileName = (path: string) => path.split("/").at(-1) ?? path;

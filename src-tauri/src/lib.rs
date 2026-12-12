@@ -9,6 +9,8 @@ mod desktop;
 mod gateway;
 mod gguf;
 mod glm_usage;
+mod lan;
+mod lan_speed;
 mod mcp;
 mod models;
 mod plugins;
@@ -238,6 +240,38 @@ async fn get_remote_status(manager: State<'_, LlamaManager>, id: String) -> Resu
         RemoteAction::Status,
     )
     .await
+}
+
+#[tauri::command]
+async fn get_lan_probe(
+    manager: State<'_, LlamaManager>,
+    id: String,
+    force: bool,
+) -> Result<lan::LanProbe, String> {
+    let config = manager.get_config().await;
+    let node = config
+        .remote_nodes
+        .iter()
+        .find(|node| node.id == id && node.enabled)
+        .ok_or("局域网节点不存在或未启用")?;
+    manager.lan_probes.probe(&manager.client, node, force).await
+}
+
+#[tauri::command]
+async fn test_lan_node(
+    manager: State<'_, LlamaManager>,
+    node: RemoteNode,
+) -> Result<lan::LanProbe, String> {
+    manager.lan_probes.probe(&manager.client, &node, true).await
+}
+
+#[tauri::command]
+async fn measure_lan_chat(
+    manager: State<'_, LlamaManager>,
+    node: RemoteNode,
+    model: String,
+) -> Result<lan_speed::ChatSpeed, String> {
+    lan_speed::measure(&manager.client, &manager.lan_probes, &node, model.trim()).await
 }
 
 #[tauri::command]
@@ -568,6 +602,9 @@ pub fn run() {
             clear_logs,
             get_remote_status,
             get_remote_models,
+            get_lan_probe,
+            test_lan_node,
+            measure_lan_chat,
             remote_load_model,
             remote_unload_model,
             detect_common_model_dirs,

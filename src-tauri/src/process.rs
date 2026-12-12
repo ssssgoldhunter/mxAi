@@ -66,6 +66,7 @@ pub struct LlamaManager {
     logs: LogBuffer,
     metrics: Arc<StdMutex<Metrics>>,
     pub(crate) client: reqwest::Client,
+    pub(crate) lan_probes: crate::lan::LanProbes,
     pub(crate) mcp: crate::mcp::McpManager,
     pub(crate) desktop: crate::desktop::Desktop,
     pub(crate) agent_steps: broadcast::Sender<crate::agent::Step>,
@@ -331,6 +332,7 @@ impl LlamaManager {
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(3))
                 .build()?,
+            lan_probes: crate::lan::LanProbes::default(),
             lan_control: Arc::new(StdMutex::new(None)),
             alerts: broadcast::channel(32).0,
             mcp: crate::mcp::McpManager::default(),
@@ -373,6 +375,7 @@ impl LlamaManager {
                 }
                 return Err(err);
             }
+            manager.lan_probes.retain_configured(&config.remote_nodes);
             runtime.config = config.clone();
             Ok(config)
         })
