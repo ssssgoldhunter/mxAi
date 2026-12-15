@@ -12,18 +12,361 @@ const SETTINGS_PATH: &str = "/Users/limeng/workspaces/LocalAI/config/settings.ya
 const DEFAULT_MODEL: &str = "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf";
 pub const DEFAULT_SKILLS_DIR: &str = "/Users/limeng/workspaces/LocalAI/skills";
 
+pub const SEARCH_SCHEMA_VERSION: u32 = 1;
+pub const DEFAULT_JINA_PREFIX: &str = "https://r.jina.ai/";
+pub const ENGINE_TYPES: &[&str] = &["http_json", "builtin_bing_cn", "builtin_ddg"];
+pub const PROXY_MODES: &[&str] = &["system", "direct"];
+
+/// 声明式 HTTP JSON 搜索请求模板：`GET` 使用 `query_params`，`POST` 使用 `body`；
+/// 字符串值中的 `{{query}}` / `{{limit}}` / `{{api_key}}` 会在执行时替换。
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct HttpRequestTemplate {
+    pub method: String,
+    pub url: String,
+    pub query_params: BTreeMap<String, serde_json::Value>,
+    pub headers: BTreeMap<String, String>,
+    pub body: serde_json::Value,
+}
+
+/// 响应字段点路径映射（与 EVA-Pet 互通）：`items` 为结果数组路径，其余为单条结果内部路径。
+#[derive(Clone, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct ResponseMap {
+    pub items: String,
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+    pub fallback_snippet: String,
+    pub published_at: String,
+}
+
+/// 统一搜索引擎注册表条目。`type` 取值：`http_json`（通用声明式）/ `builtin_bing_cn` / `builtin_ddg`。
+#[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
+#[serde(default)]
+pub struct SearchEngineEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub engine_type: String,
+    pub builtin: bool,
+    pub enabled: bool,
+    pub priority: u32,
+    pub proxy_mode: String,
+    pub timeout_ms: u64,
+    pub api_key: String,
+    pub requires_key: bool,
+    pub request: HttpRequestTemplate,
+    pub response_map: ResponseMap,
+}
+
+impl Default for SearchEngineEntry {
+    fn default() -> Self {
+        Self {
+            id: String::new(),
+            name: String::new(),
+            engine_type: "http_json".into(),
+            builtin: false,
+            enabled: true,
+            priority: 10,
+            proxy_mode: "system".into(),
+            timeout_ms: 0,
+            api_key: String::new(),
+            requires_key: false,
+            request: HttpRequestTemplate::default(),
+            response_map: ResponseMap::default(),
+        }
+    }
+}
+
+impl SearchEngineEntry {
+    fn http_json(id: &str, name: &str, priority: u32, proxy_mode: &str, requires_key: bool, enabled: bool) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            engine_type: "http_json".into(),
+            builtin: true,
+            enabled,
+            priority,
+            proxy_mode: proxy_mode.into(),
+            timeout_ms: 0,
+            api_key: String::new(),
+            requires_key,
+            request: HttpRequestTemplate {
+                method: "POST".into(),
+                url: String::new(),
+                ..Default::default()
+            },
+            response_map: ResponseMap::default(),
+        }
+    }
+
+    fn builtin_type(id: &str, name: &str, engine_type: &str, priority: u32, proxy_mode: &str, enabled: bool) -> Self {
+        Self {
+            id: id.into(),
+            name: name.into(),
+            engine_type: engine_type.into(),
+            builtin: true,
+            enabled,
+            priority,
+            proxy_mode: proxy_mode.into(),
+            ..Default::default()
+        }
+    }
+
+    pub fn ready(&self) -> bool {
+        self.enabled
+            && (!self.requires_key || !self.api_key.trim().is_empty())
+            && (self.engine_type != "http_json" || !self.request.url.trim().is_empty())
+    }
+}
+
+/// 内置默认预设：换机/新装开箱自带，支持编辑、克隆、启停与调序。
+/// 免 Key 的 bing_cn 默认启用兜底，需要 Key 的 http_json 引擎配置 Key 后自动进入降级链。
+pub fn builtin_engines() -> Vec<SearchEngineEntry> {
+    let mut langsearch = SearchEngineEntry::http_json("langsearch", "LangSearch（每日免费）", 1, "system", true, true);
+    langsearch.request.url = "https://api.langsearch.com/v1/web-search".into();
+    langsearch.request.headers = BTreeMap::from([
+        ("Authorization".into(), "Bearer {{api_key}}".into()),
+        ("Content-Type".into(), "application/json".into()),
+    ]);
+    langsearch.request.body = serde_json::json!({
+        "query": "{{query}}", "count": "{{limit}}", "summary": true, "freshness": "noLimit"
+    });
+    langsearch.response_map = ResponseMap {
+        items: "data.webPages.value".into(),
+        title: "name".into(),
+        url: "url".into(),
+        snippet: "summary".into(),
+        fallback_snippet: "snippet".into(),
+        published_at: "datePublished".into(),
+    };
+
+    let mut exa = SearchEngineEntry::http_json("exa", "Exa（每月免费额度）", 2, "system", true, true);
+    exa.request.url = "https://api.exa.ai/search".into();
+    exa.request.headers = BTreeMap::from([
+        ("x-api-key".into(), "{{api_key}}".into()),
+        ("Content-Type".into(), "application/json".into()),
+    ]);
+    exa.request.body = serde_json::json!({
+        "query": "{{query}}", "numResults": "{{limit}}",
+        "contents": {"text": true, "highlights": true}
+    });
+    exa.response_map = ResponseMap {
+        items: "results".into(),
+        title: "title".into(),
+        url: "url".into(),
+        snippet: "highlights".into(),
+        fallback_snippet: "text".into(),
+        published_at: "publishedDate".into(),
+    };
+
+    let mut tavily = SearchEngineEntry::http_json("tavily", "Tavily（每月免费额度）", 3, "system", true, true);
+    tavily.request.url = "https://api.tavily.com/search".into();
+    tavily.request.headers = BTreeMap::from([
+        ("Authorization".into(), "Bearer {{api_key}}".into()),
+        ("Content-Type".into(), "application/json".into()),
+    ]);
+    tavily.request.body = serde_json::json!({
+        "query": "{{query}}", "search_depth": "advanced", "max_results": "{{limit}}"
+    });
+    tavily.response_map = ResponseMap {
+        items: "results".into(),
+        title: "title".into(),
+        url: "url".into(),
+        snippet: "content".into(),
+        fallback_snippet: String::new(),
+        published_at: "published_date".into(),
+    };
+
+    let mut bocha = SearchEngineEntry::http_json("bocha", "博查", 4, "direct", true, true);
+    bocha.request.url = "https://api.bochaai.com/v1/web-search".into();
+    bocha.request.headers = BTreeMap::from([
+        ("Authorization".into(), "Bearer {{api_key}}".into()),
+        ("Content-Type".into(), "application/json".into()),
+    ]);
+    bocha.request.body = serde_json::json!({
+        "query": "{{query}}", "count": "{{limit}}", "summary": true
+    });
+    bocha.response_map = ResponseMap {
+        items: "data.webPages.value".into(),
+        title: "name".into(),
+        url: "url".into(),
+        snippet: "summary".into(),
+        fallback_snippet: "snippet".into(),
+        published_at: "datePublished".into(),
+    };
+
+    let mut searxng = SearchEngineEntry::http_json("searxng", "SearXNG（自建，可内网）", 5, "direct", false, false);
+    searxng.request.method = "GET".into();
+    searxng.request.query_params = BTreeMap::from([
+        ("q".into(), serde_json::json!("{{query}}")),
+        ("format".into(), serde_json::json!("json")),
+    ]);
+    searxng.response_map = ResponseMap {
+        items: "results".into(),
+        title: "title".into(),
+        url: "url".into(),
+        snippet: "content".into(),
+        fallback_snippet: "snippet".into(),
+        published_at: "publishedDate".into(),
+    };
+
+    let ddg = SearchEngineEntry::builtin_type("duckduckgo", "DuckDuckGo（免 Key）", "builtin_ddg", 6, "system", false);
+    let bing = SearchEngineEntry::builtin_type("bing_cn", "必应中国（免 Key 兜底）", "builtin_bing_cn", 7, "direct", true);
+
+    vec![langsearch, exa, tavily, bocha, searxng, ddg, bing]
+}
+
 #[derive(Clone, Deserialize, Serialize)]
 #[serde(default)]
 pub struct WebSearchConfig {
+    pub schema_version: u32,
     pub enabled: bool,
+    pub proxy_url: String,
+    pub timeout_ms: u64,
+    pub jina_reader_enabled: bool,
+    pub jina_reader_prefix: String,
+    pub engines: Vec<SearchEngineEntry>,
+    // ---- v0 旧字段：仅供启动期自动迁移读取，不再写回配置文件 ----
+    #[serde(skip_serializing)]
     pub provider: String,
+    #[serde(skip_serializing)]
     pub api_key: Option<String>,
+    #[serde(skip_serializing)]
+    pub fallback_providers: Vec<String>,
+    #[serde(skip_serializing)]
+    pub searxng_url: String,
 }
 
 impl Default for WebSearchConfig {
     fn default() -> Self {
-        Self { enabled: true, provider: "duckduckgo".into(), api_key: None }
+        Self {
+            schema_version: SEARCH_SCHEMA_VERSION,
+            enabled: true,
+            proxy_url: String::new(),
+            timeout_ms: 10_000,
+            jina_reader_enabled: true,
+            jina_reader_prefix: DEFAULT_JINA_PREFIX.into(),
+            engines: builtin_engines(),
+            provider: "bing_cn".into(),
+            api_key: None,
+            fallback_providers: vec!["searxng".into(), "duckduckgo".into()],
+            searxng_url: String::new(),
+        }
     }
+}
+
+impl WebSearchConfig {
+    pub fn validate(&self) -> Result<(), String> {
+        if self.timeout_ms < 1000 || self.timeout_ms > 60_000 {
+            return Err("搜索超时须在 1000–60000 毫秒之间".into());
+        }
+        let proxy = self.proxy_url.trim();
+        if !proxy.is_empty() {
+            let url = reqwest::Url::parse(proxy).map_err(|_| "代理地址无效".to_string())?;
+            if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+                return Err("代理地址必须为 HTTP(S) URL".into());
+            }
+        }
+        let prefix = self.jina_reader_prefix.trim();
+        if !prefix.is_empty() {
+            let url = reqwest::Url::parse(prefix).map_err(|_| "Jina Reader 前缀无效".to_string())?;
+            if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
+                return Err("Jina Reader 前缀必须为 HTTP(S) URL".into());
+            }
+        }
+        if self.engines.len() > 32 {
+            return Err("搜索引擎数量不能超过 32".into());
+        }
+        let mut ids = std::collections::HashSet::new();
+        for engine in &self.engines {
+            if engine.id.is_empty()
+                || !engine
+                    .id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+                || !ids.insert(engine.id.clone())
+            {
+                return Err(format!("搜索引擎 ID 无效或重复：{}", engine.id));
+            }
+            if engine.name.trim().is_empty() {
+                return Err(format!("搜索引擎 {} 缺少名称", engine.id));
+            }
+            if !ENGINE_TYPES.contains(&engine.engine_type.as_str()) {
+                return Err(format!("搜索引擎 {} 类型无效", engine.id));
+            }
+            if !PROXY_MODES.contains(&engine.proxy_mode.as_str()) {
+                return Err(format!("搜索引擎 {} 代理模式无效", engine.id));
+            }
+            if engine.timeout_ms != 0 && (engine.timeout_ms < 1000 || engine.timeout_ms > 60_000) {
+                return Err(format!("搜索引擎 {} 超时须为 0（跟随全局）或 1000–60000 毫秒", engine.id));
+            }
+            if engine.priority == 0 {
+                return Err(format!("搜索引擎 {} 优先级必须大于 0", engine.id));
+            }
+            if engine.engine_type != "http_json" {
+                continue;
+            }
+            let url = engine.request.url.trim();
+            if !url.is_empty() {
+                let parsed = reqwest::Url::parse(url).map_err(|_| format!("搜索引擎 {} 的 URL 无效", engine.id))?;
+                if !matches!(parsed.scheme(), "http" | "https")
+                    || parsed.host_str().is_none()
+                    || !parsed.username().is_empty()
+                    || parsed.password().is_some()
+                {
+                    return Err(format!("搜索引擎 {} 的 URL 必须为无凭据的 HTTP(S) 地址", engine.id));
+                }
+            }
+            let method = engine.request.method.to_ascii_uppercase();
+            if !matches!(method.as_str(), "GET" | "POST") {
+                return Err(format!("搜索引擎 {} 仅支持 GET / POST", engine.id));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// 启动期迁移：`engines` 为空（v0 旧配置）时，按旧 `provider` / `fallback_providers` /
+/// `api_key` / `searxng_url` 重建引擎链——主源置为优先级 1，备源依次，其余预设保持默认。
+pub fn migrate_web_search(config: &mut WebSearchConfig) {
+    config.schema_version = SEARCH_SCHEMA_VERSION;
+    if !config.engines.is_empty() {
+        return;
+    }
+    let provider = config.provider.trim().to_owned();
+    let legacy_key = config.api_key.clone().unwrap_or_default();
+    let searxng_base = config.searxng_url.trim().trim_end_matches('/').to_owned();
+    let legacy_chain = std::iter::once(provider.clone())
+        .chain(config.fallback_providers.iter().cloned())
+        .filter(|name| !name.is_empty())
+        .collect::<Vec<_>>();
+    let mut engines = builtin_engines();
+    let mut next_priority = 1usize;
+    for legacy in &legacy_chain {
+        let matched = engines.iter_mut().find(|engine| match legacy.as_str() {
+            "duckduckgo" => engine.engine_type == "builtin_ddg",
+            "bing_cn" => engine.engine_type == "builtin_bing_cn",
+            other => engine.id == other && engine.engine_type == "http_json",
+        });
+        let Some(engine) = matched else { continue };
+        engine.enabled = true;
+        engine.priority = next_priority as u32;
+        next_priority += 1;
+        if engine.requires_key && !legacy_key.is_empty() {
+            engine.api_key = legacy_key.clone();
+        }
+        if engine.id == "searxng" && !searxng_base.is_empty() {
+            engine.request.url = format!("{searxng_base}/search");
+        }
+    }
+    for engine in engines.iter_mut() {
+        if !legacy_chain.contains(&engine.id) && engine.engine_type != "builtin_bing_cn" && engine.engine_type != "builtin_ddg" {
+            engine.enabled = false;
+        }
+    }
+    config.engines = engines;
 }
 
 #[derive(Clone, Default, Deserialize, Serialize, PartialEq)]
@@ -312,13 +655,25 @@ impl Config {
                     "model_overrides",
                 ]
                 .into_iter()
-                .any(|key| document.get(key).is_none());
+                .any(|key| document.get(key).is_none())
+                    || document
+                        .get("web_search")
+                        .and_then(|item| item.get("engines"))
+                        .is_none();
                 let legacy_dirs = document.get("model_dirs").is_none();
+                // v0 旧配置没有 engines 键：容器级 serde default 会先填入内置预设，需清空后再按旧字段迁移。
+                let legacy_search = document
+                    .get("web_search")
+                    .is_some_and(|item| item.get("engines").is_none());
                 let mut config: Self =
                     serde_yaml::from_value(document).map_err(|err| err.to_string())?;
                 if legacy_dirs {
                     config.model_dirs = vec![config.models_dir.to_string_lossy().into_owned()];
                 }
+                if legacy_search {
+                    config.web_search.engines.clear();
+                }
+                migrate_web_search(&mut config.web_search);
                 if needs_migration {
                     config.save()?;
                 }
@@ -352,6 +707,7 @@ impl Config {
     }
 
     pub fn validate(&self) -> Result<(), String> {
+        self.web_search.validate()?;
         if self.proxy_port == 0 || self.llama_port == 0 || self.proxy_port == self.llama_port {
             return Err("Proxy and llama ports must be distinct and nonzero".to_owned());
         }

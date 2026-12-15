@@ -183,7 +183,8 @@ function App() {
       <main className="workspace-main" data-page={tab}>
         {config && playgroundOpened && <div className="page" hidden={tab !== "playground"}>
           <Suspense fallback={<Loading />}>
-            <Playground port={config.running_ports.proxy_port} active={tab === "playground"} webEnabled={config.web_search.enabled} />
+            <Playground port={config.running_ports.proxy_port} active={tab === "playground"} webEnabled={config.web_search.enabled}
+              search={config.web_search} searchChanged={searchChanged} />
           </Suspense>
         </div>}
         {tab !== "playground" && <div className="page">

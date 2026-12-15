@@ -191,9 +191,71 @@ export interface Config extends Ports {
   model_overrides: Record<string, ModelOverride>;
 }
 
-export type SearchProvider = "duckduckgo" | "tavily" | "brave" | "bocha";
-export interface WebSearchConfig { enabled: boolean; provider: SearchProvider; api_key: string | null }
-export interface SearchResult { title: string; url: string; snippet: string }
+export type SearchEngineType = "http_json" | "builtin_bing_cn" | "builtin_ddg";
+export type ProxyMode = "system" | "direct";
+export interface HttpRequestTemplate {
+  method: "GET" | "POST";
+  url: string;
+  query_params: Record<string, unknown>;
+  headers: Record<string, string>;
+  body: unknown;
+}
+export interface ResponseMap {
+  items: string;
+  title: string;
+  url: string;
+  snippet: string;
+  fallback_snippet: string;
+  published_at: string;
+}
+export interface SearchEngineEntry {
+  id: string;
+  name: string;
+  type: SearchEngineType;
+  builtin: boolean;
+  enabled: boolean;
+  priority: number;
+  proxy_mode: ProxyMode;
+  timeout_ms: number;
+  api_key: string;
+  requires_key: boolean;
+  request: HttpRequestTemplate;
+  response_map: ResponseMap;
+}
+export interface WebSearchConfig {
+  schema_version: number;
+  enabled: boolean;
+  proxy_url: string;
+  timeout_ms: number;
+  jina_reader_enabled: boolean;
+  jina_reader_prefix: string;
+  engines: SearchEngineEntry[];
+}
+export interface SearchResult { title: string; url: string; snippet: string; published_at?: string }
+export type SearchAttemptStatus = "ok" | "timeout" | "network" | "auth" | "rate_limited" | "empty" | "skipped";
+export interface SearchAttempt { engine_id: string; engine_name: string; status: SearchAttemptStatus; message: string; elapsed_ms: number }
+export interface EngineTestReport {
+  engine_id: string;
+  engine_name: string;
+  degraded: boolean;
+  elapsed_ms: number;
+  results: SearchResult[];
+  attempts: SearchAttempt[];
+  raw_preview: string;
+}
+export const engineTypeNames: Record<SearchEngineType, string> = {
+  http_json: "HTTP JSON", builtin_bing_cn: "内置必应", builtin_ddg: "内置 DuckDuckGo",
+};
+export const proxyModeNames: Record<ProxyMode, string> = { system: "系统代理", direct: "直连" };
+export const searchAttemptStates: Record<SearchAttemptStatus, string> = {
+  ok: "成功", timeout: "超时", network: "网络错误", auth: "未配置/鉴权失败", rate_limited: "频率限制", empty: "空结果", skipped: "已跳过",
+};
+export const engineReady = (engine: SearchEngineEntry) =>
+  engine.enabled
+  && (!engine.requires_key || engine.api_key.trim() !== "")
+  && (engine.type !== "http_json" || engine.request.url.trim() !== "");
+export const sortedEngines = (engines: SearchEngineEntry[]) =>
+  [...engines].sort((a, b) => a.priority - b.priority || a.id.localeCompare(b.id));
 export interface Skill { id: string; name: string; description: string; always_on: boolean; active: boolean; valid: boolean }
 export interface McpServerConfig {
   id: string; name: string; enabled: boolean; transport: "stdio" | "http";
@@ -214,6 +276,7 @@ export interface AgentStep {
 export type SettingsPatch = Partial<Pick<Config, "active_model" | "auto_load_on_startup" |
   "idle_ttl_seconds" | "remote_nodes" | "cloud_providers" | "proxy_port" | "llama_port" | "model_dirs" | "lan_access" | "lan_api_key">> & {
   preset?: [string, Preset];
+  remove_preset?: string;
   local_runtime?: [string, { idle_ttl_seconds?: number; enable_thinking?: boolean }];
   model_override?: [string, ModelOverride];
   remove_local_service?: number;
@@ -238,6 +301,7 @@ export const commands = {
   load: (modelId: string, force = false) => invoke<void>("start_local_model", { modelId, force }),
   unload: (modelId: string) => invoke<void>("unload_local_model", { modelId }),
   reload: (modelId: string) => invoke<void>("reload_local_model", { modelId }),
+  reveal: (filePath: string) => invoke<void>("reveal_model", { filePath }),
   unloadAll: () => invoke<void>("unload_all_local_models"),
   logs: () => invoke<string[]>("get_logs"),
   clearLogs: () => invoke<void>("clear_logs"),
@@ -260,7 +324,10 @@ export const commands = {
   usage: (range: UsageRange) => invoke<UsageSummary>("get_usage_summary", { range }),
   testCloud: (provider: CloudProvider) => invoke<string[]>("test_cloud_provider", { provider }),
   saveWebSearch: (config: WebSearchConfig) => invoke<WebSearchConfig>("save_web_search", { config }),
-  testWebSearch: (config: WebSearchConfig, query: string) => invoke<SearchResult[]>("test_web_search", { config, query }),
+  testWebSearch: (config: WebSearchConfig, query: string, engine?: SearchEngineEntry | null) =>
+    invoke<EngineTestReport>("test_web_search", { config, query, engine: engine ?? null }),
+  builtinSearchEngines: () => invoke<SearchEngineEntry[]>("builtin_search_engines"),
+  openExternalUrl: (url: string) => invoke<void>("open_external_url", { url }),
   listSkills: () => invoke<Skill[]>("list_skills"),
   skillSource: (id: string) => invoke<string>("get_skill_source", { id }),
   saveSkill: (id: string, source: string) => invoke<Skill>("save_skill", { id, source }),

@@ -78,6 +78,7 @@ struct SettingsUpdate {
     auto_load_on_startup: Option<bool>,
     active_model: Option<String>,
     preset: Option<(String, ModelPreset)>,
+    remove_preset: Option<String>,
     local_runtime: Option<(String, LocalRuntimeUpdate)>,
     remote_nodes: Option<Vec<RemoteNode>>,
     cloud_providers: Option<Vec<CloudProvider>>,
@@ -133,6 +134,10 @@ async fn update_settings(
                 }
                 config.presets.insert(path, preset);
             }
+            if let Some(path) = update.remove_preset {
+                config.presets.remove(&path);
+                config.model_overrides.remove(&format!("local/{path}"));
+            }
             if let Some((path, patch)) = update.local_runtime {
                 let preset = config.presets.entry(path).or_default();
                 if let Some(ttl) = patch.idle_ttl_seconds {
@@ -178,8 +183,65 @@ async fn load_model(
 }
 
 #[tauri::command]
+async fn reveal_model(file_path: String) -> Result<(), String> {
+    let path = std::path::Path::new(&file_path);
+    if !path.parent().is_some_and(|dir| dir.is_dir()) {
+        return Err(format!("无法定位模型所在目录：{file_path}"));
+    }
+    tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        let status = std::process::Command::new("/usr/bin/open")
+            .arg("-R")
+            .arg(&file_path)
+            .status();
+        #[cfg(not(target_os = "macos"))]
+        let status = {
+            let dir = std::path::Path::new(&file_path)
+                .parent()
+                .map(|parent| parent.to_path_buf())
+                .unwrap_or_else(|| std::path::PathBuf::from("/"));
+            std::process::Command::new("xdg-open")
+                .arg(dir)
+                .status()
+        };
+        status
+            .map_err(|err| err.to_string())
+            .and_then(|status| {
+                if status.success() {
+                    Ok(())
+                } else {
+                    Err("无法打开模型所在目录".into())
+                }
+            })
+    })
+    .await
+    .map_err(|err| err.to_string())?
+}
+
+#[tauri::command]
 async fn unload_model(manager: State<'_, LlamaManager>) -> Result<(), String> {
     manager.stop().await
+}
+
+/// 用系统默认浏览器打开外部链接。仅允许 http/https，禁止其他 scheme。
+#[tauri::command]
+async fn open_external_url(url: String) -> Result<(), String> {
+    let parsed = reqwest::Url::parse(url.trim()).map_err(|_| "链接格式无效".to_string())?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        return Err("只允许打开 HTTP/HTTPS 链接".into());
+    }
+    let safe = parsed.to_string();
+    tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "macos")]
+        let status = std::process::Command::new("/usr/bin/open").arg(&safe).status();
+        #[cfg(not(target_os = "macos"))]
+        let status = std::process::Command::new("xdg-open").arg(&safe).status();
+        status
+            .map_err(|err| err.to_string())
+            .and_then(|status| if status.success() { Ok(()) } else { Err("无法打开外部链接".into()) })
+    })
+    .await
+    .map_err(|err| err.to_string())?
 }
 
 #[tauri::command]
@@ -571,6 +633,8 @@ pub fn run() {
             desktop::resolve_workspace_confirmation,
             agent_commands::save_web_search,
             agent_commands::test_web_search,
+            agent_commands::builtin_search_engines,
+            open_external_url,
             agent_commands::list_skills,
             agent_commands::get_skill_source,
             agent_commands::save_skill,
@@ -594,6 +658,7 @@ pub fn run() {
             preview_model_command,
             load_model,
             unload_model,
+            reveal_model,
             start_local_model,
             unload_local_model,
             reload_local_model,

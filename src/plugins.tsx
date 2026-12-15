@@ -1,60 +1,55 @@
 import { memo, useCallback, useEffect, useState, type FormEvent } from "react";
-import { BookOpen, Braces, FolderOpen, Globe, Plug, Plus, RefreshCw } from "lucide-react";
-import { commands, toError, type McpServer, type McpServerConfig, type McpTool, type SearchProvider, type SearchResult, type Skill, type WebSearchConfig } from "./api";
+import { BookOpen, Braces, FolderOpen, Globe, Plug, Plus, RefreshCw, Settings2 } from "lucide-react";
+import {
+  commands, engineReady, searchAttemptStates, sortedEngines, toError,
+  type EngineTestReport, type McpServer, type McpServerConfig, type McpTool, type Skill, type WebSearchConfig,
+} from "./api";
 import { Button, Disclosure, Head, Loading, Modal, Toggle } from "./ui";
+import { EngineConfigModal, TestReportView } from "./searchConfig";
 
-const providers: Record<SearchProvider, string> = {
-  duckduckgo: "DuckDuckGo · 免 Key", tavily: "Tavily", brave: "Brave", bocha: "博查",
-};
 const states = { disabled: "已停用", idle: "待连接", connecting: "连接中", connected: "已连接", error: "连接失败" };
 
 function SearchSettings({ search, searchChanged }: { search: WebSearchConfig; searchChanged: (config: WebSearchConfig) => void }) {
-  const [draft, setDraft] = useState(search);
+  const [configOpen, setConfigOpen] = useState(false);
   const [query, setQuery] = useState("OpenAI 官方新闻");
-  const [results, setResults] = useState<SearchResult[]>();
-  const [busy, setBusy] = useState<"save" | "test">();
+  const [report, setReport] = useState<EngineTestReport>();
+  const [busy, setBusy] = useState<"toggle" | "test">();
   const [error, setError] = useState("");
-  const dirty = draft.enabled !== search.enabled || draft.provider !== search.provider || draft.api_key !== search.api_key;
-  async function save(event: FormEvent) {
-    event.preventDefault();
-    setBusy("save");
+  const ready = sortedEngines(search.engines).filter(engineReady);
+  async function toggle(enabled: boolean) {
+    setBusy("toggle");
     setError("");
-    try { searchChanged(await commands.saveWebSearch(draft)); }
-    catch (error) { setError(toError(error)); }
+    try { searchChanged(await commands.saveWebSearch({ ...search, enabled })); }
+    catch (cause) { setError(toError(cause)); }
     finally { setBusy(undefined); }
   }
   async function test() {
     setBusy("test");
     setError("");
-    setResults(undefined);
-    try { setResults(await commands.testWebSearch(draft, query)); }
-    catch (error) { setError(toError(error)); }
+    setReport(undefined);
+    try { setReport(await commands.testWebSearch(search, query)); }
+    catch (cause) { setError(toError(cause)); }
     finally { setBusy(undefined); }
   }
-  return <form className="source-form plugin-section" onSubmit={event => void save(event)}>
+  return <section className="source-form plugin-section">
     <div className="section-heading"><Globe size={17} /><h2>联网搜索</h2></div>
-    <Toggle checked={draft.enabled} onChange={enabled => setDraft({ ...draft, enabled })}>允许内置 Agent 联网搜索</Toggle>
-    <div className="form-grid">
-      <label>搜索引擎<select value={draft.provider} onChange={event => {
-        const provider = event.target.value as SearchProvider;
-        setDraft({ ...draft, provider, api_key: provider === search.provider ? search.api_key : null });
-        setError("");
-        setResults(undefined);
-      }}>
-        {Object.entries(providers).map(([id, name]) => <option key={id} value={id}>{name}</option>)}
-      </select></label>
-      {draft.provider !== "duckduckgo" && <label>API Key<input type="password" autoComplete="off" value={draft.api_key ?? ""} onChange={event => setDraft({ ...draft, api_key: event.target.value || null })} /></label>}
-      <label>测试关键词<input value={query} onChange={event => setQuery(event.target.value)} /></label>
+    <Toggle checked={search.enabled} onChange={enabled => void toggle(enabled)}>允许内置 Agent 联网搜索</Toggle>
+    <div className="chain-preview">
+      <span className="muted-small">生效降级链：</span>
+      {ready.length
+        ? ready.map((engine, index) => <span key={engine.id} className="chain-chip">{index + 1}. {engine.name}</span>)
+        : <span className="chain-chip" data-empty>暂无可用引擎</span>}
     </div>
+    <p className="muted-small">引擎启停、优先级、Key 与自定义 HTTP JSON 源都在「搜索引擎配置」里维护，保存后对话内立即生效。</p>
     <div className="actions">
-      <Button disabled={!draft.enabled || !query.trim() || !!busy} onClick={() => void test()}>{busy === "test" && <Loading />}测试搜索</Button>
-      <Button kind="primary" type="submit" disabled={!!busy || !dirty}>{busy === "save" && <Loading />}保存搜索配置</Button>
+      <Button onClick={() => setConfigOpen(true)}><Settings2 size={15} />搜索引擎配置</Button>
+      <label className="muted-small">测试关键词<input value={query} onChange={event => setQuery(event.target.value)} /></label>
+      <Button disabled={!search.enabled || !query.trim() || !!busy} onClick={() => void test()}>{busy === "test" && <Loading />}试跑降级链</Button>
     </div>
+    {report && <TestReportView report={report} />}
     {error && <p className="inline-error" role="alert">{error}</p>}
-    {results && (results.length ? <ul className="plugin-results">{results.map(result =>
-      <li key={result.url}><strong>{result.title || result.url}</strong><small>{result.url}</small><p>{result.snippet}</p></li>)}</ul>
-      : <p className="muted-small">服务商未返回搜索结果。</p>)}
-  </form>;
+    {configOpen && <EngineConfigModal search={search} searchChanged={searchChanged} close={() => setConfigOpen(false)} />}
+  </section>;
 }
 
 function SkillEditor({ skill, initialSource, close, saved }: { skill: Skill; initialSource: string; close: () => void; saved: (skill: Skill) => void }) {
