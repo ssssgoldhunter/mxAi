@@ -1,13 +1,15 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { BookOpen, ChevronRight, FolderOpen, Globe, ImagePlus, MessagesSquare, Plug, RefreshCw, Send, Square, Trash2, X } from "lucide-react";
-import { catalog, commands, gatewayUrl, toError, type AgentStep, type CatalogModel } from "./api";
+import { BookOpen, ChevronRight, FolderOpen, Globe, ImagePlus, MessagesSquare, Plug, RefreshCw, Send, Settings2, Square, Trash2, X } from "lucide-react";
+import { catalog, commands, gatewayUrl, toError, type AgentStep, type CatalogModel, type WebSearchConfig } from "./api";
 import { Button, Disclosure, Empty, Head, Loading, Modal } from "./ui";
+import { EngineConfigModal } from "./searchConfig";
 
 type ImageAttachment = { file: File; url: string };
-type Message = { role: "user" | "assistant"; content: string; reasoning?: string; images?: ImageAttachment[]; steps?: AgentStep[] };
+type Message = { role: "user" | "assistant"; content: string; reasoning?: string; images?: ImageAttachment[]; steps?: AgentStep[]; webRequested?: boolean };
 type AgentOptions = { web: boolean; mcp: boolean; skills: boolean; run_id: string; workspace_ticket?: string };
 type WorkspaceConfirmation = { id: string; detail: string };
+type WebSource = { title: string; url: string; host: string };
 const STREAM_RENDER_INTERVAL_MS = 50;
 
 function dataUrl(file: File) {
@@ -68,9 +70,67 @@ async function readEvents(response: Response, update: (delta: Delta) => void) {
   }
 }
 
+function hostnameOf(url: string) {
+  try { return new URL(url).hostname; } catch { return url; }
+}
+
+function isWebUrl(url: unknown): url is string {
+  return typeof url === "string" && /^https?:\/\//i.test(url);
+}
+
+/** 从 web_search / fetch_webpage 的工具结果中提取去重后的参考来源（最多 12 条，仅 http/https）。 */
+function collectSources(steps: AgentStep[] | undefined): WebSource[] {
+  const seen = new Set<string>();
+  const sources: WebSource[] = [];
+  for (const step of steps ?? []) {
+    if (step.status !== "tool_result" || !step.result || typeof step.result !== "object") continue;
+    const result = step.result as Record<string, unknown>;
+    if ("error" in result) continue;
+    const items = step.tool === "web_search" && Array.isArray(result.results) ? result.results : [result];
+    for (const item of items) {
+      const raw = (item ?? {}) as Record<string, unknown>;
+      const url = raw.url;
+      if (!isWebUrl(url) || seen.has(url)) continue;
+      seen.add(url);
+      const host = hostnameOf(url);
+      const title = typeof raw.title === "string" && raw.title.trim() ? raw.title : host;
+      sources.push({ title, url, host });
+      if (sources.length >= 12) return sources;
+    }
+  }
+  return sources;
+}
+
+/** 流式过程中的实时状态条文案；流结束后返回 null 自动收起。 */
+function liveStatus(steps: AgentStep[] | undefined, streaming: boolean): string | null {
+  if (!streaming || !steps?.length) return null;
+  for (let index = steps.length - 1; index >= 0; index--) {
+    const step = steps[index];
+    if (step.status === "calling_tool") {
+      const args = (step.arguments ?? {}) as Record<string, unknown>;
+      if (step.tool === "web_search") return `正在搜索：${typeof args.query === "string" ? args.query : ""}…`;
+      if (step.tool === "fetch_webpage") return `正在读取网页：${isWebUrl(args.url) ? hostnameOf(args.url) : ""}…`;
+      return `正在调用 ${step.tool}…`;
+    }
+    if (step.status === "tool_result" && step.tool === "web_search") {
+      const result = step.result as Record<string, unknown> | null;
+      if (result && !("error" in result)) {
+        const count = Array.isArray(result.results) ? result.results.length : 0;
+        if (result.degraded) return `搜索降级切换至 ${result.engine_name ?? ""} · ${count} 条 · ${step.elapsed_ms ?? 0} ms`;
+        if (result.cached) return `搜索命中缓存（${result.engine_name ?? ""}） · ${count} 条`;
+        if (result.engine_name) return `搜索完成：${result.engine_name} · ${count} 条 · ${step.elapsed_ms ?? 0} ms`;
+      }
+    }
+  }
+  return null;
+}
+
 const ChatMessage = memo(function ChatMessage({ message, streaming }: { message: Message; streaming: boolean }) {
+  const status = liveStatus(message.steps, streaming);
+  const sources = collectSources(message.steps);
   return <article className={`message ${message.role}`}>
     <span className="speaker">{message.role === "user" ? "你" : "模型"}</span>
+    {status && <div className="agent-status" role="status"><Loading />{status}</div>}
     {!!message.steps?.length && <div className="agent-trace" aria-label="Agent 执行轨迹">
       <div className="trace-heading"><Plug size={13} /> 工具调用 <strong>{message.steps.length}</strong></div>
       {message.steps.map(step => {
@@ -85,16 +145,33 @@ const ChatMessage = memo(function ChatMessage({ message, streaming }: { message:
         </>} />;
       })}
     </div>}
+    {message.webRequested && !message.steps?.length && !streaming && <div className="agent-trace">
+      <p className="muted-small">已开启联网搜索，但本轮模型未调用搜索工具（可能直接回答或未返回工具调用），结果未经过联网核实。</p>
+    </div>}
     {message.reasoning && <Disclosure className="reasoning" label={<><ChevronRight size={15} />思考过程{streaming && !message.content && " · 生成中"}</>}
       content={() => <p>{message.reasoning}</p>} />}
     {!!message.images?.length && <div className="message-images">{message.images.map(image =>
       <img key={image.url} alt={image.file.name || "粘贴的图片"} src={image.url} loading="lazy" decoding="async" />)}</div>}
     {message.content && <p className="message-content">{message.content}</p>}
+    {!!sources.length && <div className="source-cards" aria-label="参考来源">
+      <div className="trace-heading"><Globe size={13} /> 参考来源 <strong>{sources.length}</strong></div>
+      <div className="source-links">{sources.map(source =>
+        <a key={source.url} href={source.url} title={source.url}
+          onClick={event => { event.preventDefault(); void commands.openExternalUrl(source.url).catch(() => {}); }}>
+          <strong>{source.title}</strong><small>{source.host}</small>
+        </a>)}</div>
+    </div>}
     {!message.content && !message.reasoning && streaming && <span className="thinking"><Loading />等待模型输出…</span>}
   </article>;
 });
 
-export default memo(function Playground({ port, active, webEnabled }: { port: number; active: boolean; webEnabled: boolean }) {
+export default memo(function Playground({ port, active, webEnabled, search, searchChanged }: {
+  port: number;
+  active: boolean;
+  webEnabled: boolean;
+  search: WebSearchConfig;
+  searchChanged: (config: WebSearchConfig) => void;
+}) {
   const [models, setModels] = useState<CatalogModel[]>([]);
   const [selected, setSelected] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -106,6 +183,7 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
   const [streaming, setStreaming] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [web, setWeb] = useState(false);
+  const [searchConfig, setSearchConfig] = useState(false);
   const [mcp, setMcp] = useState(false);
   const [skills, setSkills] = useState<boolean>();
   const [workspace, setWorkspace] = useState<string>();
@@ -119,7 +197,11 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
   const imageUrls = useRef(new Set<string>());
   const last = useRef<HTMLDivElement>(null);
   const conversation = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
   const scrollTop = useRef(0);
+  // 用户上滑阅读历史时暂停自动滚动，回到底部附近才恢复跟流。
+  const stickToBottom = useRef(true);
+  const composing = useRef(false);
   const show = active && visible;
   const eligibleModels = workspace ? models.filter(model => model.owned_by === "local") : models;
   const model = eligibleModels.some(model => model.id === selected) ? selected : eligibleModels[0]?.id ?? "";
@@ -165,11 +247,23 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
   useLayoutEffect(() => {
     if (show && conversation.current) conversation.current.scrollTop = scrollTop.current;
   }, [show]);
-  useEffect(() => { if (show && streaming) last.current?.scrollIntoView({ block: "nearest" }); }, [messages, show, streaming]);
+  useEffect(() => {
+    // 仅当用户停留在底部附近时才跟随流式输出滚动，避免阅读/选择上文时被强行拽回底部。
+    if (show && streaming && stickToBottom.current) last.current?.scrollIntoView({ block: "nearest" });
+  }, [messages, show, streaming]);
 
   function releaseImage(url: string) {
     URL.revokeObjectURL(url);
     imageUrls.current.delete(url);
+  }
+
+  /** 把焦点和光标放回输入框。流式状态切换会卸载「停止/发送」按钮，焦点会掉到 body 导致打字无效。 */
+  function focusComposer() {
+    const node = textarea.current;
+    if (!node) return;
+    node.focus();
+    const end = node.value.length;
+    node.setSelectionRange(end, end);
   }
 
   function addImages(files: File[]) {
@@ -215,6 +309,9 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
     event.preventDefault();
     const content = prompt.trim();
     if ((!content && !attached.length) || !model || abort.current || choosingWorkspace) return;
+    // 立即把焦点收回输入框：发送按钮随 streaming 切换会被卸载，焦点若留在按钮上会掉到 body。
+    focusComposer();
+    stickToBottom.current = true;
     const controller = new AbortController();
     abort.current = controller;
     setStreaming(true);
@@ -224,7 +321,6 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
     setError("");
     const userMessage: Message = { role: "user", content, images: attached };
     const history = [...messages.filter(message => message.content || (vision && message.images?.length)), userMessage];
-    setMessages([...messages, userMessage, { role: "assistant", content: "", reasoning: "" }]);
     const useSkills = !workspace && (skills ?? skillCount > 0);
     const useWeb = !workspace && webEnabled && web;
     const useMcp = !workspace && mcp;
@@ -232,6 +328,7 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
       web: useWeb, mcp: useMcp, skills: useSkills,
       run_id: crypto.randomUUID?.() ?? `run-${Date.now()}-${Math.random()}`,
     } : undefined;
+    setMessages([...messages, userMessage, { role: "assistant", content: "", reasoning: "", webRequested: !!agent?.web }]);
     runId.current = agent?.run_id ?? "";
     let unlisten: (() => void) | undefined;
     let unlistenConfirmation: (() => void) | undefined;
@@ -305,6 +402,8 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
       });
       abort.current = null;
       setStreaming(false);
+      // 回答结束后若焦点已被 UI 变化挤掉（停在 body 上），把光标还给输入框；用户主动移走的焦点不抢。
+      if (document.activeElement === document.body || document.activeElement == null) focusComposer();
       if (agent?.mcp) void commands.listMcp().then(servers => setMcpCount(servers.filter(server => server.enabled)
         .reduce((n, server) => n + server.tool_count, 0)), () => {});
     }
@@ -318,6 +417,7 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
       setMessages([]);
       setImages([]);
       setError("");
+      stickToBottom.current = true;
     }}><Trash2 size={15} />新对话</Button>} />
     <section className="chat-panel">
       <div className="chat-selector">
@@ -343,7 +443,11 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
       </div>}
       {catalogError && <p className="inline-error chat-error">{catalogError}</p>}
       <div ref={conversation} className="conversation" role="log" aria-label="对话记录" tabIndex={0}
-        onScroll={event => { scrollTop.current = event.currentTarget.scrollTop; }}>
+        onScroll={event => {
+          const node = event.currentTarget;
+          scrollTop.current = node.scrollTop;
+          stickToBottom.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+        }}>
         {!messages.length && <Empty icon={<MessagesSquare size={25} />} title="发起一次测试对话" detail="选择模型并发送消息，回复会逐段显示在这里。" />}
         {messages.map((message, index) => <ChatMessage key={index} message={message} streaming={streaming && index === messages.length - 1} />)}
         <div ref={last} />
@@ -363,12 +467,22 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
             setImages(current => current.filter(item => item.url !== image.url));
           }}><X size={13} /></button>
         </div>)}</div>}
-        <textarea aria-label="消息" rows={2} placeholder="输入测试消息…" value={prompt} onChange={event => setPrompt(event.target.value)} onKeyDown={event => {
-          if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); }
-        }} />
+        <textarea ref={textarea} aria-label="消息" rows={2} placeholder="输入测试消息…" value={prompt} onChange={event => setPrompt(event.target.value)}
+          onCompositionStart={() => { composing.current = true; }}
+          onCompositionEnd={() => { composing.current = false; }}
+          onKeyDown={event => {
+            // WKWebView 下确认候选词的 Enter 在 compositionend 之后触发（isComposing 已为 false），
+            // 需同时排除 keyCode 229 才不会误发消息；Shift+Enter 换行。
+            if (event.key === "Enter" && !event.shiftKey && !composing.current
+              && !event.nativeEvent.isComposing && event.keyCode !== 229) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }} />
         <div className="composer-actions">{vision && <Button disabled={streaming} onClick={() => fileInput.current?.click()}><ImagePlus size={15} />上传 / 粘贴图片</Button>}
           {workspace ? <span>写入、移动、删除和打开应用前需确认</span> : <div className="agent-capsules" aria-label="对话工具">
             <Button disabled={streaming || !webEnabled} aria-pressed={webEnabled && web} onClick={() => setWeb(!web)}><Globe size={13} />联网搜索</Button>
+            <Button disabled={streaming} title="配置搜索引擎（启停 / 优先级 / Key / 自定义源）" onClick={() => setSearchConfig(true)}><Settings2 size={13} />搜索配置</Button>
             <Button disabled={streaming} aria-pressed={mcp} onClick={() => setMcp(!mcp)}><Plug size={13} />MCP 工具 ({mcpCount})</Button>
             <Button disabled={streaming} aria-pressed={skills ?? skillCount > 0} onClick={() => setSkills(!(skills ?? skillCount > 0))}><BookOpen size={13} />已激活 Skills ({skillCount})</Button>
           </div>}
@@ -383,5 +497,6 @@ export default memo(function Playground({ port, active, webEnabled }: { port: nu
         <Button kind="primary" onClick={() => void resolveConfirmation(true)}>允许</Button>
       </div>
     </Modal>}
+    {searchConfig && <EngineConfigModal search={search} searchChanged={searchChanged} close={() => setSearchConfig(false)} />}
   </>;
 });

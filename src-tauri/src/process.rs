@@ -66,6 +66,8 @@ pub struct LlamaManager {
     logs: LogBuffer,
     metrics: Arc<StdMutex<Metrics>>,
     pub(crate) client: reqwest::Client,
+    /// 外网请求客户端：不调用 `.no_proxy()`，遵循系统/环境变量代理，专用于公网搜索源与网页抓取。
+    pub(crate) external_client: reqwest::Client,
     pub(crate) lan_probes: crate::lan::LanProbes,
     pub(crate) mcp: crate::mcp::McpManager,
     pub(crate) desktop: crate::desktop::Desktop,
@@ -331,6 +333,11 @@ impl LlamaManager {
                 .no_proxy()
                 .redirect(reqwest::redirect::Policy::none())
                 .connect_timeout(Duration::from_secs(3))
+                .build()?,
+            external_client: reqwest::Client::builder()
+                .redirect(reqwest::redirect::Policy::limited(3))
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(10))
                 .build()?,
             lan_probes: crate::lan::LanProbes::default(),
             lan_control: Arc::new(StdMutex::new(None)),

@@ -1,6 +1,6 @@
-use crate::config::{McpServerConfig, WebSearchConfig};
+use crate::config::{McpServerConfig, SearchEngineEntry, WebSearchConfig};
 use crate::mcp::{self, ServerView, ToolSummary};
-use crate::plugins::web_search::{self, SearchResult};
+use crate::plugins::web_search::{self, EngineTestReport};
 use crate::process::LlamaManager;
 use crate::skills::{self, Skill};
 use serde_json::Value;
@@ -18,13 +18,27 @@ pub async fn save_web_search(
         .web_search)
 }
 
+/// 内置搜索引擎预设模板（供前端「恢复内置预设 / 克隆新引擎」使用）。
+#[tauri::command]
+pub async fn builtin_search_engines() -> Result<Vec<SearchEngineEntry>, String> {
+    Ok(crate::config::builtin_engines())
+}
+
+/// 测试搜索：`engine` 为空时试跑整条降级链，否则试跑传入的未保存引擎草稿。
+/// 均跳过缓存；单引擎测试附带 ≤4KB 脱敏原始 JSON 片段。
 #[tauri::command]
 pub async fn test_web_search(
     manager: State<'_, LlamaManager>,
     config: WebSearchConfig,
     query: String,
-) -> Result<Vec<SearchResult>, String> {
-    web_search::search(&manager.client, &config, &query, 3).await
+    engine: Option<SearchEngineEntry>,
+) -> Result<EngineTestReport, String> {
+    match engine {
+        Some(engine) => {
+            web_search::test_engine(&manager.external_client, &manager.client, &config, &engine, &query, 5).await
+        }
+        None => web_search::test_chain(&manager.external_client, &manager.client, &config, &query, 5).await,
+    }
 }
 
 #[tauri::command]
