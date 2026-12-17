@@ -165,7 +165,7 @@
   position: relative;
   flex: none;
   isolation: isolate;
-  min-height: 215px;
+  min-height: 132px;
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(180px, 44%);
   align-items: center;
@@ -189,15 +189,14 @@
   width: 30px; height: 30px; top: -1px; right: -1px;
   background: linear-gradient(45deg, transparent 47%, var(--signal) 48% 51%, var(--base) 52%);
 }
-.local-hero-main { min-width: 0; z-index: 1; padding: 20px 0 20px 22px; }
+.local-hero-main { min-width: 0; z-index: 1; padding: 14px 0 14px 20px; display: grid; align-content: center; gap: 6px; }
 .unit-mark { display: inline-block; padding: 4px 16px 4px 7px; color: var(--accent); border: 1px solid var(--signal); font-weight: 750; font-size: 11px; letter-spacing: .17em; clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%); background: var(--input); }
 .local-hero h1 {
   color: var(--text);
-  font: 750 clamp(34px, 4.3vw, 54px)/1.12 "DIN Condensed", "PingFang SC", system-ui, sans-serif;
+  font: 750 clamp(26px, 3vw, 38px)/1.1 "DIN Condensed", "PingFang SC", system-ui, sans-serif;
   letter-spacing: .03em;
-  margin-top: 9px;
 }
-.local-hero-metrics { display: flex; flex-wrap: wrap; gap: 4px 17px; color: var(--muted); font-size: 11px; margin: 10px 0 17px; }
+.local-hero-metrics { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--muted); font-size: 11px; }
 .local-hero-metrics strong { font-size: 15px; color: var(--ready); }
 .local-hero .actions .button { border-color: var(--control-border); background: color-mix(in srgb, var(--input), transparent 12%); }
 .local-hero .actions .button:hover:not(:disabled) { background: var(--accent-surface); border-color: var(--accent); }
@@ -253,8 +252,8 @@
 .magi-panel {
   --magi-frame: var(--signal);
   display: grid;
-  gap: 6px;
-  margin-bottom: 5px;
+  gap: 5px;
+  margin-bottom: 0;
   padding: 6px;
   border: 1px solid var(--control-border);
   border-left: 3px solid var(--armor);
@@ -265,6 +264,19 @@
 }
 .magi-panel h2 { color: var(--accent); font-size: 12px; font-weight: 800; letter-spacing: .08em; }
 .magi-panel h2 span { color: var(--muted); font-size: 11px; letter-spacing: .03em; }
+
+/* 侧栏分组标签：把“服务（MAGI）”与“工作台（各页）”分开，避免 8 个入口视觉上混成一列。 */
+.nav-group-label {
+  margin: 10px 0 1px;
+  padding: 0 12px;
+  color: var(--dim);
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.nav-group-label::after { content: ""; display: block; height: 1px; margin-top: 6px; background: linear-gradient(90deg, var(--subtle), transparent); }
+/* 侧栏折叠成 60px 图标条时，分组文字既无意义又会把导航挤出视口，直接隐藏。 */
+@media (max-width: 800px) { .nav-group-label { display: none; } }
 .magi-overview {
   position: relative;
   isolation: isolate;
@@ -333,10 +345,9 @@
 .hazard-alert { background: repeating-linear-gradient(125deg, var(--hazard-a) 0 12px, var(--hazard-b) 12px 24px); }
 
 @media (max-height: 680px) {
-  .local-hero { min-height: 145px; }
-  .local-hero-main { padding-block: 9px; }
-  .local-hero h1 { font-size: 31px; margin-top: 5px; }
-  .local-hero-metrics { margin: 3px 0 8px; }
+  .local-hero { min-height: 112px; }
+  .local-hero-main { padding-block: 10px; gap: 5px; }
+  .local-hero h1 { font-size: 26px; }
   .local-hero .actions .button { min-height: 28px; }
   .sidebar nav { gap: 3px; }
   .page-heading { padding-bottom: 7px; }

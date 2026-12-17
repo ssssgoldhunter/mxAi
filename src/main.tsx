@@ -168,6 +168,7 @@ function App() {
           running={status?.instances.filter(instance => instance.state === "running").length ?? 0}
           lan={config?.remote_nodes.filter(node => node.enabled).length ?? 0}
           cloud={config?.cloud_providers.filter(provider => provider.enabled).length ?? 0} />
+        <p className="nav-group-label" aria-hidden="true">工作台</p>
         {tabs.map(({ id, name, icon: Icon }) => <button key={id} className={`navigation ${tab === id ? "nav-active" : ""}`}
           aria-current={tab === id ? "page" : undefined} aria-label={name} title={name} onClick={() => {
             if (id === "playground") setPlaygroundOpened(true);

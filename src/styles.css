@@ -143,10 +143,10 @@ p, h1, h2, h3 { margin: 0; }
 .feature-icon, .model-icon { display: grid; flex: none; place-items: center; height: 37px; width: 37px; border-radius: 0; border: 1px solid var(--border); background: var(--accent-surface); color: var(--accent); }
 .section-heading h2, .inventory h2, .source-form h2, .source-head h2 { font-size: 15px; font-weight: 650; }
 .section-heading p { color: var(--muted); font-size: 12px; margin-top: 2px; }
-.inventory { margin-top: 22px; }
+.inventory { margin-top: 14px; }
 .inventory-title { display: flex; gap: 9px; align-items: center; margin-bottom: 10px; }
 .inventory-title > span { color: var(--dim); font-size: 11px; }
-.model-card { padding: 13px 14px; margin-bottom: 10px; transition: border-color .15s, background .15s; }
+.model-card { padding: 10px 12px; margin-bottom: 8px; transition: border-color .15s, background .15s; }
 .model-card:hover { border-color: var(--control-border); }
 .model-card.active-card { border-left-color: var(--ready); }
 .model-card-top { display: flex; align-items: center; gap: 11px; }
@@ -154,7 +154,7 @@ p, h1, h2, h3 { margin: 0; }
 .model-name > div { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .model-name h3 { font-size: 14px; font-weight: 680; overflow-wrap: anywhere; }
 .model-name code, .source-name code { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; white-space: nowrap; margin-top: 2px; }
-.model-card-bottom { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-top: 12px; }
+.model-card-bottom { display: flex; justify-content: space-between; align-items: center; gap: 10px 12px; flex-wrap: wrap; margin-top: 8px; }
 .model-meta { display: flex; gap: 15px; color: var(--muted); font-size: 11px; }
 .model-meta strong { font-variant-numeric: tabular-nums; font-weight: 650; color: var(--text); margin-right: 3px; }
 .preset { margin-top: 13px; padding-top: 13px; border-top: 1px solid var(--border); }
@@ -384,7 +384,7 @@ textarea { resize: vertical; }
 .missing-startup { margin-bottom: 8px; color: var(--accent); font-size: 12px; overflow-wrap: anywhere; }
 .model-telemetry { margin-left: auto; color: var(--accent); flex: none; font-size: 11px; }
 .model-telemetry[data-state=running] { color: var(--ready); }
-.model-controls { display: flex; align-items: center; gap: 8px 15px; flex-wrap: wrap; padding-top: 9px; margin-top: 9px; border-top: 1px solid var(--subtle); }
+.model-controls { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding-top: 7px; margin-top: 7px; border-top: 1px solid var(--subtle); }
 .model-controls small { color: var(--dim); }
 .preset-numbers fieldset { display: grid; align-content: start; gap: 6px; min-width: 0; padding-top: 5px; }
 .preset-numbers legend, .preset-numbers small { color: var(--muted); font-size: 11px; }
