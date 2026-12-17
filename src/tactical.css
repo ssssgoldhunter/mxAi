@@ -42,7 +42,7 @@
   pointer-events: none;
 }
 
-.tactical-brand, .hud-memory, .hud-actions { min-width: 0; padding: 14px 0 10px; }
+.tactical-brand, .hud-memory, .hud-actions { min-width: 0; padding: 11px 0 8px; }
 .tactical-brand { display: grid; align-content: center; justify-items: start; gap: 6px; }
 .tactical-identity { display: flex; align-items: center; gap: 9px; }
 .tactical-identity img { width: 29px; height: 29px; clip-path: polygon(0 0, 82% 0, 100% 18%, 100% 100%, 18% 100%, 0 82%); }
@@ -118,9 +118,9 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  gap: 11px;
+  gap: 10px;
   min-width: 0;
-  min-height: 34px;
+  min-height: 28px;
   border-top: 1px solid var(--control-border);
   background: linear-gradient(90deg, var(--accent-surface), transparent 58%);
 }
@@ -130,8 +130,8 @@
   clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
   background: var(--strong-fill); color: var(--strong-ink); font-size: 11px; letter-spacing: .09em;
 }
-.instance-matrix { display: flex; align-items: center; gap: 6px; min-height: 29px; overflow-x: auto; }
-.instance-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 23px; padding: 0 7px; background: var(--input); border: 1px solid var(--border); font-size: 11px; color: var(--cyan); }
+.instance-matrix { display: flex; align-items: center; gap: 6px; min-height: 24px; overflow-x: auto; }
+.instance-tag { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 6px; background: var(--input); border: 1px solid var(--border); font-size: 11px; color: var(--cyan); }
 .instance-tag[data-state="running"] { border-left-color: var(--ready); }
 .instance-tag strong { color: var(--text); }
 .instance-tag button { display: grid; place-items: center; min-width: 20px; min-height: 20px; color: var(--alarm); }
