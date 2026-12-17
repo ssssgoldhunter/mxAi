@@ -48,7 +48,7 @@
 .tactical-identity img { width: 29px; height: 29px; clip-path: polygon(0 0, 82% 0, 100% 18%, 100% 100%, 18% 100%, 0 82%); }
 .tactical-identity strong { font-size: 25px; font-weight: 850; letter-spacing: -.06em; line-height: 1; }
 .theme-selector { display: inline-flex; gap: 2px; padding: 2px; background: var(--input); border: 1px solid var(--control-border); }
-.theme-selector .button { min-height: 20px; padding: 0 6px; border: 0; background: transparent; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
+.theme-selector .button { min-height: 26px; padding: 0 8px; border: 0; background: transparent; color: var(--muted); font-size: 11px; letter-spacing: .06em; }
 .theme-selector .button:hover { color: var(--text); }
 .theme-selector .button[aria-pressed="true"] { background: var(--signal); color: var(--accent-ink); }
 .theme-selector .button:focus-visible { outline-offset: 1px; }
@@ -106,7 +106,7 @@
 .gateway-dot, .state-dot { transform: rotate(45deg); width: 6px; height: 6px; flex: none; }
 .gateway-state { padding: 2px 6px; color: var(--alarm); background: var(--input); border: 1px solid var(--border); font-size: 11px; letter-spacing: .14em; white-space: nowrap; }
 .gateway-state[data-live="true"] { color: var(--ready); background: color-mix(in srgb, var(--ready) 10%, var(--input)); border-color: color-mix(in srgb, var(--ready), transparent 64%); }
-.purge-button { min-height: 24px; font-size: 11px; letter-spacing: .08em; }
+.purge-button { min-height: 28px; font-size: 11px; letter-spacing: .08em; }
 .purge-button.danger {
   background: repeating-linear-gradient(135deg,
     color-mix(in srgb, var(--alarm) 16%, var(--panel)) 0 5px,
@@ -134,7 +134,7 @@
 .instance-tag { flex: none; display: inline-flex; align-items: center; gap: 7px; min-height: 23px; padding: 0 7px; background: var(--input); border: 1px solid var(--border); font-size: 11px; color: var(--cyan); }
 .instance-tag[data-state="running"] { border-left-color: var(--ready); }
 .instance-tag strong { color: var(--text); }
-.instance-tag button { color: var(--alarm); }
+.instance-tag button { display: grid; place-items: center; min-width: 20px; min-height: 20px; color: var(--alarm); }
 .instance-tag button:hover { color: var(--text); }
 .standby { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: .13em; color: var(--muted); white-space: nowrap; }
 
@@ -286,12 +286,14 @@
   background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--magi-frame) 9%, transparent) 3px 4px), color-mix(in srgb, var(--input), var(--accent-surface) 22%);
 }
 .magi-node[data-active="true"] strong { color: var(--ready); }
-.magi-node:is(:hover, :focus-visible, [aria-current="page"]) { background: var(--pick-fill); color: var(--pick-ink); }
-/* 选中/悬停时内层纹理会让出底色，否则嵌套文字落在对比度不足的混色上（实测 2.81:1）。 */
-.magi-node:is(:hover, :focus-visible, [aria-current="page"])::before { background: transparent; }
+/* 悬停与选中共用一套配色：节点自身与所有子元素统一取 pick-ink，
+   内层纹理让出底色，否则文字落在混色上（实测选中态曾只有 1.47:1 / 悬停态 1.65:1）。 */
+.magi-node:is(:hover, :focus-visible, [aria-current="page"]),
 .magi-node:is(:hover, :focus-visible, [aria-current="page"]) svg,
 .magi-node:is(:hover, :focus-visible, [aria-current="page"]) span,
 .magi-node:is(:hover, :focus-visible, [aria-current="page"]) strong { color: var(--pick-ink); }
+.magi-node:is(:hover, :focus-visible, [aria-current="page"]) { background: var(--pick-fill); }
+.magi-node:is(:hover, :focus-visible, [aria-current="page"])::before { background: transparent; }
 .magi-node strong { font-size: 14px; font-weight: 850; line-height: 1; }
 .magi-local {
   --cell: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);

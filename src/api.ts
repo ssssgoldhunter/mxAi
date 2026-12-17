@@ -1,5 +1,17 @@
-import { invoke } from "@tauri-apps/api/core";
+import { invoke as tauriInvoke, isTauri } from "@tauri-apps/api/core";
 import { useEffect, useState } from "react";
+
+/**
+ * 在 `pnpm dev` 且不在 Tauri 运行时（即浏览器直接打开）时，用预览数据替换 invoke，
+ * 让 UI 能以真实数据结构渲染出来做视觉检查。生产构建与桌面包都走原生 invoke。
+ */
+const invoke: typeof tauriInvoke = async (command, args) => {
+  if (import.meta.env.DEV && !isTauri()) {
+    const { createPreviewInvoke } = await import("./dev/preview-mock");
+    return createPreviewInvoke()(command as string, args as Record<string, unknown>) as Promise<never>;
+  }
+  return tauriInvoke(command, args);
+};
 
 export type EngineState = "stopped" | "starting" | "running";
 
