@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Boxes, ChevronDown, FolderOpen, Info, Play, RefreshCw, SlidersHorizontal, Terminal, TriangleAlert, Radio } from "lucide-react";
+import { Boxes, ChevronDown, FolderOpen, Info, Play, RefreshCw, SlidersHorizontal, Terminal, Trash2, TriangleAlert, Radio } from "lucide-react";
 import { commands, fileName, formatGb, toError, type Config, type Model, type Preset, type SettingsPatch, type Status } from "./api";
 import { DirectoryDialog, Inspector, ServiceDialog } from "./discovery";
 import { ModelOverrideEditor } from "./modelOverride";
@@ -27,7 +27,10 @@ export function LocalPage({ theme, config, status, models, refresh, save, load, 
   const [details, setDetails] = useState<Model>();
   const [dialog, setDialog] = useState<"directories" | "services">();
   const [serviceModel, setServiceModel] = useState("");
+  const [confirmRemove, setConfirmRemove] = useState("");
+  const [removed, setRemoved] = useState<string[]>([]);
   const [savingStartup, setSavingStartup] = useState(false);
+  const visibleModels = models.filter(model => !removed.includes(model.relative_path));
   const missingStartupModel = config.auto_load_on_startup && !models.some(model => model.relative_path === config.active_model);
 
   async function changeStartup(modelId?: string) {
@@ -37,16 +40,29 @@ export function LocalPage({ theme, config, status, models, refresh, save, load, 
     } finally { setSavingStartup(false); }
   }
 
+  async function removeConfig(modelId: string) {
+    setConfirmRemove("");
+    if (await save({ remove_preset: modelId })) {
+      setRemoved(current => [...new Set([...current, modelId])]);
+    }
+  }
+
+  // 重新扫描时清除删除记忆，让仍在目录里的模型重新出现。
+  function rescan() {
+    setRemoved([]);
+    refresh();
+  }
+
   return <>
     <header className="local-hero">
       <div className="local-hero-main">
         <div className="unit-mark">{theme === "eva-00" ? "EVA-00 / 零号機" : "EVA-02 / 弐号機"}</div>
         <h1>本机模型</h1>
-        <div className="local-hero-metrics"><span><strong>{models.length}</strong> 个 GGUF 模型</span></div>
+        <div className="local-hero-metrics"><span><strong>{visibleModels.length}</strong> 个 GGUF 模型</span></div>
         <div className="actions">
           <Button onClick={() => setDialog("directories")}><FolderOpen size={15} />扫描目录管理</Button>
           <Button onClick={() => setDialog("services")}><Radio size={15} />发现本机服务</Button>
-          <Button onClick={refresh} aria-label="重新扫描模型" title="重新扫描模型"><RefreshCw size={15} /></Button>
+          <Button onClick={rescan} aria-label="重新扫描模型" title="重新扫描模型"><RefreshCw size={15} /></Button>
         </div>
       </div>
       <div className="eva-illustration" aria-hidden="true"><i /><span /></div>
@@ -61,8 +77,8 @@ export function LocalPage({ theme, config, status, models, refresh, save, load, 
           <span>未找到启动自加载模型 {fileName(config.active_model)}</span>
           <Button kind="quiet" disabled={savingStartup} onClick={() => void changeStartup()}>关闭自加载</Button>
         </div>}
-        {models.length === 0 && <Empty icon={<Boxes size={23} />} title="未扫描到模型" detail="将 GGUF 文件放入模型目录后，点击扫描模型。" />}
-        {models.map(model => {
+        {visibleModels.length === 0 && <Empty icon={<Boxes size={23} />} title="未扫描到模型" detail="将 GGUF 文件放入模型目录后，点击扫描模型。" />}
+        {visibleModels.map(model => {
           const id = model.relative_path;
           const instance = status?.instances.find(item => item.model_id === id);
           const settings = config.presets[id];
@@ -87,6 +103,13 @@ export function LocalPage({ theme, config, status, models, refresh, save, load, 
               <div className="actions">
                 <Button onClick={() => setDetails(model)}><Info size={15} />详情</Button>
                 <Button onClick={() => setOpenModel(openModel === id ? "" : id)} aria-expanded={openModel === id}><SlidersHorizontal size={15} />参数配置<ChevronDown size={14} /></Button>
+                <Button onClick={() => void commands.reveal(model.absolute_path).catch(() => {})} title="在访达中显示"><FolderOpen size={15} />打开路径</Button>
+                {confirmRemove === id
+                  ? <>
+                    <Button kind="danger" onClick={() => void removeConfig(id)}>确认删除配置</Button>
+                    <Button kind="quiet" onClick={() => setConfirmRemove("")}>取消</Button>
+                  </>
+                  : <Button kind="quiet" aria-label="删除配置" title="删除配置（仅清理预设与网关设置，不影响模型文件）" onClick={() => setConfirmRemove(id)}><Trash2 size={15} />删除配置</Button>}
                 {instance ? <Button disabled={pending[id] || instance.state === "stopping"} onClick={() => void unload(id)}>卸载</Button>
                   : <Button kind="primary" disabled={pending[id]} onClick={() => void load(id)}>{pending[id] ? <Loading /> : <Play size={15} />}启动</Button>}
               </div>
