@@ -286,9 +286,12 @@
   background: repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--magi-frame) 9%, transparent) 3px 4px), color-mix(in srgb, var(--input), var(--accent-surface) 22%);
 }
 .magi-node[data-active="true"] strong { color: var(--ready); }
-.magi-node:is(:hover, :focus-visible, [aria-current="page"]) { background: var(--accent); color: var(--text); }
-.magi-node:is(:hover, :focus-visible)::before { background: var(--accent-surface); }
-.magi-node[aria-current="page"]::before { background: color-mix(in srgb, var(--armor) 22%, var(--accent-surface)); }
+.magi-node:is(:hover, :focus-visible, [aria-current="page"]) { background: var(--pick-fill); color: var(--pick-ink); }
+/* 选中/悬停时内层纹理会让出底色，否则嵌套文字落在对比度不足的混色上（实测 2.81:1）。 */
+.magi-node:is(:hover, :focus-visible, [aria-current="page"])::before { background: transparent; }
+.magi-node:is(:hover, :focus-visible, [aria-current="page"]) svg,
+.magi-node:is(:hover, :focus-visible, [aria-current="page"]) span,
+.magi-node:is(:hover, :focus-visible, [aria-current="page"]) strong { color: var(--pick-ink); }
 .magi-node strong { font-size: 14px; font-weight: 850; line-height: 1; }
 .magi-local {
   --cell: polygon(0 0, 100% 0, 100% 70%, 50% 100%, 0 70%);
