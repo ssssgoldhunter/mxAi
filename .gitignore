@@ -9,3 +9,9 @@ src-tauri/gen/
 *.pem
 *.key
 *.dmg
+
+# 本地界面预览产物（Chrome 无头 profile、截图、审计输出）
+.preview/
+
+# 打包产物（本机可运行的 .app 与压缩包）
+releases/

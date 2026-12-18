@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Activity, Gauge, MemoryStick, MessagesSquare, Plug, ScrollText, Settings, Terminal, Trash2, TriangleAlert, X } from "lucide-react";
+import { Activity, Gauge, MemoryStick, MessagesSquare, PanelLeft, Plug, ScrollText, Settings, Terminal, Trash2, TriangleAlert, X } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import brand from "../src-tauri/icons/icon.png";
 import { commands, formatGb, gatewayUrl, toError, usePolling, type Config, type InstanceAlert, type Model, type SettingsPatch, type Status, type WebSearchConfig } from "./api";
@@ -13,7 +13,7 @@ import { PortSettings } from "./settings";
 import { LanPage } from "./sources";
 import { CloudPage } from "./cloud";
 import { UsagePage } from "./usage";
-import { MagiNavigation, MemoryDigits, type SourceTab, type Theme } from "./tactical";
+import { MagiNavigation, MemoryDigits, NervMark, type SourceTab, type Theme } from "./tactical";
 import { Button, CopyButton, Empty, Head, Loading, Toggle } from "./ui";
 import "./styles.css";
 import "./tactical.css";
@@ -29,8 +29,13 @@ type Tab = SourceTab | (typeof tabs)[number]["id"];
 const Playground = lazy(() => import("./playground"));
 const PluginsPage = lazy(() => import("./plugins"));
 
+const tabOrder: readonly Tab[] = ["local", "lan", "cloud", "usage", "playground", "plugins", "logs", "settings"];
+const isMac = /Mac|Darwin/i.test(navigator.platform || navigator.userAgent);
+const modKey = isMac ? "⌘" : "Ctrl+";
+
 function App() {
   const [tab, setTab] = useState<Tab>("local");
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [playgroundOpened, setPlaygroundOpened] = useState(false);
   const [startupError, setStartupError] = useState("");
   const [config, setConfig] = useState<Config>();
@@ -47,12 +52,42 @@ function App() {
     return saved === "eva-00" || saved === "nerv" ? "eva-00" : "eva-02";
   });
   useEffect(() => {
+    if (isTauri() && isMac) document.documentElement.dataset.desktop = "tauri-mac";
+  }, []);
+  useEffect(() => {
     document.documentElement.dataset.theme = theme;
     localStorage.setItem("mixai-theme", theme);
     if (isTauri()) {
       void getCurrentWindow().setTheme(theme === "eva-00" ? "light" : "dark").catch(error => console.warn("无法同步窗口外观", error));
     }
   }, [theme]);
+  const openTab = useCallback((next: Tab) => {
+    if (next === "playground") setPlaygroundOpened(true);
+    setTab(next);
+  }, []);
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
+      if (event.key === ",") {
+        event.preventDefault();
+        openTab("settings");
+      } else if (event.key === "\\") {
+        event.preventDefault();
+        setSidebarCollapsed(current => !current);
+      } else if (event.shiftKey && event.key.toLowerCase() === "t") {
+        event.preventDefault();
+        setTheme(current => current === "eva-00" ? "eva-02" : "eva-00");
+      } else if (!event.shiftKey && event.key >= "1" && event.key <= "8") {
+        const target = tabOrder[Number(event.key) - 1];
+        if (target) {
+          event.preventDefault();
+          openTab(target);
+        }
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [openTab]);
   const [feedback, setFeedback] = useState<{ text: string; error: boolean }>();
   const [statusRevision, setStatusRevision] = useState(0);
   const statusRead = useCallback(async () => {
@@ -83,6 +118,7 @@ function App() {
   }, [feedback]);
 
   useEffect(() => {
+    if (!isTauri()) return;
     const subscription = listen<InstanceAlert>("local-model-alert", ({ payload }) => {
       setAlert(payload);
       setStatusRevision(previous => previous + 1);
@@ -153,28 +189,28 @@ function App() {
     <img src={brand} alt="" /><h1>mixAi 启动未完成</h1><p>{startupError}</p>
   </main>;
   const activeUrl = config && gatewayUrl(config.running_ports.proxy_port);
-  return <div className="workbench">
+  return <div className="workbench" data-sidebar-collapsed={sidebarCollapsed}>
     <StatusBar status={status} config={config} error={statusError}
       theme={theme} changeTheme={setTheme}
+      sidebarCollapsed={sidebarCollapsed} toggleSidebar={() => setSidebarCollapsed(current => !current)}
       purging={purging} purge={() => void purge()} pending={actions} unload={path => void runAction(path, "unload")}
       changeLan={lan_access => void save({ lan_access })} />
     {alert && <div className="hazard-alert" role="alert"><TriangleAlert size={17} /><strong>ALERT: 模型异常终止</strong>
       <span>{alert.alias} · {alert.reason}</span>
       <button onClick={() => setAlert(undefined)} aria-label="关闭异常警报"><X size={16} /></button>
     </div>}
-    <aside className="sidebar">
+    <aside className="sidebar" aria-hidden={sidebarCollapsed || undefined}>
       <nav aria-label="工作台">
-        <MagiNavigation current={tab} openSource={setTab} localModels={models.length}
+        <MagiNavigation current={tab} openSource={openTab} localModels={models.length}
           running={status?.instances.filter(instance => instance.state === "running").length ?? 0}
           lan={config?.remote_nodes.filter(node => node.enabled).length ?? 0}
           cloud={config?.cloud_providers.filter(provider => provider.enabled).length ?? 0} />
-        {tabs.map(({ id, name, icon: Icon }) => <button key={id} className={`navigation ${tab === id ? "nav-active" : ""}`}
-          aria-current={tab === id ? "page" : undefined} aria-label={name} title={name} onClick={() => {
-            if (id === "playground") setPlaygroundOpened(true);
-            setTab(id);
-          }}><Icon size={18} /><span>{name}</span></button>)}
+        <p className="nav-group-label" aria-hidden="true">工作台</p>
+        {tabs.map(({ id, name, icon: Icon }, index) => <button key={id} className={`navigation ${tab === id ? "nav-active" : ""}`}
+          aria-current={tab === id ? "page" : undefined} aria-label={name} title={`${name} (${modKey}${index + 4})`} onClick={() => openTab(id)}><Icon size={18} /><span>{name}</span></button>)}
       </nav>
       <div className="sidebar-footer">
+        <div className="sidebar-footer-head"><NervMark /><span>CENTRAL DOGMA</span></div>
         <div><span className="gateway-dot" data-live={!!status && !statusError} /> <strong>本地代理</strong></div>
         <code title={activeUrl}>{activeUrl?.replace("http://", "") ?? "—"}</code>
       </div>
@@ -207,9 +243,11 @@ function App() {
   </div>;
 }
 
-function StatusBar({ status, config, error, theme, changeTheme, pending, unload, purging, purge, changeLan }: {
+function StatusBar({ status, config, error, theme, changeTheme, sidebarCollapsed, toggleSidebar, pending, unload, purging, purge, changeLan }: {
   status?: Status; config?: Config; error: string;
-  theme: Theme; changeTheme: (theme: Theme) => void; pending: Record<string, boolean>;
+  theme: Theme; changeTheme: (theme: Theme) => void;
+  sidebarCollapsed: boolean; toggleSidebar: () => void;
+  pending: Record<string, boolean>;
   unload: (path: string) => void; purging: boolean; purge: () => void; changeLan: (enabled: boolean) => void;
 }) {
   const used = status?.system_active_memory_mb ?? 0;
@@ -217,26 +255,46 @@ function StatusBar({ status, config, error, theme, changeTheme, pending, unload,
   const limit = status?.memory_limit_mb ?? 0;
   const instances = status?.instances ?? [];
   const color = limit && used >= limit ? "critical" : limit && used >= limit * .8 ? "warning" : "normal";
+  const levelLabel = color === "critical" ? "LIMIT" : color === "warning" ? "CAUTION" : "NORMAL";
   const live = !!status && !error;
   const percent = total ? Math.min(100, Math.round(used / total * 100)) : null;
   return <header className="tactical-hud" aria-label="全局战术遥测">
+    <div className="mac-titlebar" data-tauri-drag-region>
+      <span className="mac-titlebar-label" data-tauri-drag-region>{theme === "eva-00" ? "NERV // EVA-00 PROTOTYPE · mixAi" : "NERV // EVA-02 PRODUCTION · mixAi"}</span>
+    </div>
     <div className="tactical-brand">
-      <div className="tactical-identity"><img src={brand} alt="" /><strong>mixAi</strong></div>
+      <div className="tactical-identity">
+        <Button kind="quiet" className="sidebar-toggle" aria-label={sidebarCollapsed ? "展开侧栏" : "折叠侧栏"}
+          aria-pressed={sidebarCollapsed} title={`${sidebarCollapsed ? "展开侧栏" : "折叠侧栏"} (${modKey}\\)`} onClick={toggleSidebar}>
+          <PanelLeft size={16} />
+        </Button>
+        <img src={brand} alt="" />
+        <div className="tactical-title">
+          <strong>mixAi</strong>
+          <span className="nerv-sub" aria-hidden="true">NERV // GATEWAY</span>
+        </div>
+      </div>
       <div className="theme-selector" role="group" aria-label="界面主题">
-        <Button aria-pressed={theme === "eva-00"} onClick={() => changeTheme("eva-00")}>EVA-00</Button>
-        <Button aria-pressed={theme === "eva-02"} onClick={() => changeTheme("eva-02")}>EVA-02</Button>
+        <Button aria-pressed={theme === "eva-00"} title={`切换 EVA-00 浅色主题 (${isMac ? "⌘⇧T" : "Ctrl+Shift+T"})`} onClick={() => changeTheme("eva-00")}><i className="unit-dot" data-unit="eva-00" aria-hidden="true" />EVA-00</Button>
+        <Button aria-pressed={theme === "eva-02"} title={`切换 EVA-02 暗黑主题 (${isMac ? "⌘⇧T" : "Ctrl+Shift+T"})`} onClick={() => changeTheme("eva-02")}><i className="unit-dot" data-unit="eva-02" aria-hidden="true" />EVA-02</Button>
       </div>
     </div>
     <div className="hud-memory" data-level={color}>
-      <div className="memory-heading"><MemoryStick size={14} /><span>系统统一内存</span></div>
+      <div className="memory-heading">
+        <MemoryStick size={13} />
+        <span>系统统一内存</span>
+        <em className="hud-sync-tag" aria-hidden="true">SYNC · {levelLabel}</em>
+      </div>
       <div className="memory-gauge">
         <MemoryDigits percent={percent} />
-        <div className="memory-track"><progress value={used} max={total || 1} aria-label="活跃物理内存" />
+        <div className="memory-track">
+          <progress value={used} max={total || 1} aria-label="活跃物理内存" />
           {total > 0 && <i style={{ left: `${Math.min(100, limit / total * 100)}%` }} title={`安全红线 ${limit / 1024} GB`} />}
+          <div className="memory-scale" aria-hidden="true"><span>0</span><span>25</span><span>50</span><span>75</span><span>100%</span></div>
         </div>
         <div className="memory-values">
           <strong>{total ? `${(used / 1024).toFixed(1)} / ${Math.round(total / 1024)} GB` : "—"}</strong>
-          {!!limit && <small>上限 {limit / 1024} GB</small>}
+          {!!limit && <small>红线 {limit / 1024} GB</small>}
         </div>
       </div>
     </div>
@@ -281,7 +339,7 @@ function Logs() {
     catch (error) { setClearError(toError(error)); }
   }
   return <>
-    <Head title="运行日志" subtitle="实时查看本机 llama-server 的最近 300 行输出。" actions={<div className="actions">
+    <Head code="NERV // SYSTEM LOG" title="运行日志" subtitle="实时查看本机 llama-server 的最近 300 行输出。" actions={<div className="actions">
       <CopyButton text={lines.join("\n")} /><Button disabled={!lines.length} onClick={() => void clear()}><Trash2 size={15} />清空视图</Button>
     </div>} />
     {(clearError || error) && <p className="inline-error">{clearError || error}</p>}

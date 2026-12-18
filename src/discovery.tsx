@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
-import { Cpu, FolderSearch, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
+import { open } from "@tauri-apps/plugin-dialog";
+import { Cpu, FolderOpen, FolderSearch, Plus, RefreshCw, Server, SlidersHorizontal, Trash2 } from "lucide-react";
 import { commands, formatGb, toError, type Config, type DetectedService, type Model, type ModelDetails, type SettingsPatch, type Status } from "./api";
 import { ModelOverrideEditor } from "./modelOverride";
 import { Button, Loading, Modal } from "./ui";
@@ -32,6 +33,16 @@ export function DirectoryDialog({ config, save, close }: { config: Config; save:
     setDirectory("");
     setNotice("");
   }
+  async function chooseDirectory(): Promise<void> {
+    setNotice("");
+    try {
+      const selected = await open({ directory: true, multiple: false });
+      if (typeof selected === "string") {
+        const path = selected.replace(/\/+$/, "") || "/";
+        setPaths(current => [...new Set([...current, path])]);
+      }
+    } catch (error) { setNotice(toError(error)); }
+  }
   async function persist() {
     setSaving(true);
     try { if (await save({ model_dirs: paths })) close(); }
@@ -47,6 +58,7 @@ export function DirectoryDialog({ config, save, close }: { config: Config; save:
     </ul>
     <form className="tool-line" onSubmit={add}>
       <input aria-label="模型目录绝对路径" placeholder="/路径/到/模型目录" value={directory} onChange={event => setDirectory(event.target.value)} />
+      <Button type="button" onClick={() => void chooseDirectory()} title="打开文件夹选择器"><FolderOpen size={15} />选择目录</Button>
       <Button type="submit" disabled={!directory.trim()}><Plus size={15} />添加目录</Button>
     </form>
     {detected.length > 0 && <div className="detected-paths">{detected.map(path => <label key={path}>
