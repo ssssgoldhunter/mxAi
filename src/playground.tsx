@@ -1,16 +1,74 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { BookOpen, ChevronRight, FolderOpen, Globe, ImagePlus, MessagesSquare, Plug, RefreshCw, Send, Settings2, Square, Trash2, X } from "lucide-react";
 import { catalog, commands, gatewayUrl, toError, type AgentStep, type CatalogModel, type WebSearchConfig } from "./api";
-import { Button, Disclosure, Empty, Head, Loading, Modal } from "./ui";
+import { Markdown } from "./markdown";
+import { Button, CopyButton, Disclosure, Empty, Head, Loading, Modal } from "./ui";
 import { EngineConfigModal } from "./searchConfig";
 
 type ImageAttachment = { file: File; url: string };
-type Message = { role: "user" | "assistant"; content: string; reasoning?: string; images?: ImageAttachment[]; steps?: AgentStep[]; webRequested?: boolean };
+type ReplyMetrics = { ttftMs?: number; elapsedMs: number; tokens: number; estimated: boolean; tokPerSec?: number };
+type Message = {
+  role: "user" | "assistant";
+  content: string;
+  reasoning?: string;
+  images?: ImageAttachment[];
+  steps?: AgentStep[];
+  webRequested?: boolean;
+  metrics?: ReplyMetrics;
+};
 type AgentOptions = { web: boolean; mcp: boolean; skills: boolean; run_id: string; workspace_ticket?: string };
 type WorkspaceConfirmation = { id: string; detail: string };
 type WebSource = { title: string; url: string; host: string };
 const STREAM_RENDER_INTERVAL_MS = 50;
+const SESSION_STORAGE_KEY = "mixai-playground-session-v1";
+const MAX_PERSISTED_MESSAGES = 40;
+
+function estimateTokens(text: string): number {
+  if (!text) return 0;
+  let cjk = 0;
+  for (const ch of text) {
+    if (ch.charCodeAt(0) > 0x2e7f) cjk++;
+  }
+  const other = text.length - cjk;
+  return Math.max(1, Math.round(cjk * 1.25 + other / 3.8));
+}
+
+function loadSession(): { model: string; messages: Message[] } {
+  try {
+    const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return { model: "", messages: [] };
+    const parsed = JSON.parse(raw) as { model?: unknown; messages?: unknown };
+    const model = typeof parsed.model === "string" ? parsed.model : "";
+    const messages = Array.isArray(parsed.messages)
+      ? parsed.messages
+          .filter((item): item is Message =>
+            typeof item === "object" && item !== null
+            && ("role" in item && (item.role === "user" || item.role === "assistant"))
+            && ("content" in item && typeof item.content === "string"),
+          )
+          .slice(-MAX_PERSISTED_MESSAGES)
+      : [];
+    return { model, messages };
+  } catch {
+    return { model: "", messages: [] };
+  }
+}
+
+function saveSession(model: string, messages: Message[]) {
+  try {
+    if (!messages.length) {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+      return;
+    }
+    const slim = messages.slice(-MAX_PERSISTED_MESSAGES).map(({ role, content, reasoning, webRequested, metrics }) => ({
+      role, content, reasoning, webRequested, metrics,
+    }));
+    const payload = JSON.stringify({ model, messages: slim });
+    if (payload.length <= 240_000) localStorage.setItem(SESSION_STORAGE_KEY, payload);
+  } catch { /* quota exceeded or private mode */ }
+}
 
 function dataUrl(file: File) {
   return new Promise<string>((resolve, reject) => {
@@ -35,8 +93,9 @@ async function chatBody(model: string, history: Message[], vision: boolean, agen
 }
 
 type Delta = { content?: string; reasoning_content?: string; reasoning?: string; thinking?: string };
+type StreamUsage = { completion_tokens?: number };
 
-async function readEvents(response: Response, update: (delta: Delta) => void) {
+async function readEvents(response: Response, update: (delta: Delta) => void, onUsage?: (usage: StreamUsage) => void) {
   if (!response.body) throw new Error("上游没有返回响应流");
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
@@ -46,8 +105,9 @@ async function readEvents(response: Response, update: (delta: Delta) => void) {
       .map(line => line.slice(5).replace(/^ /, "")).join("\n");
     if (!data) return false;
     if (data === "[DONE]") return true;
-    const packet: { choices?: { delta?: Delta }[]; error?: { message?: string } } = JSON.parse(data);
+    const packet: { choices?: { delta?: Delta }[]; usage?: StreamUsage; error?: { message?: string } } = JSON.parse(data);
     if (packet.error) throw new Error(packet.error.message ?? "上游返回错误");
+    if (packet.usage) onUsage?.(packet.usage);
     const delta = packet.choices?.[0]?.delta;
     if (delta) update(delta);
     return false;
@@ -152,7 +212,9 @@ const ChatMessage = memo(function ChatMessage({ message, streaming }: { message:
       content={() => <p>{message.reasoning}</p>} />}
     {!!message.images?.length && <div className="message-images">{message.images.map(image =>
       <img key={image.url} alt={image.file.name || "粘贴的图片"} src={image.url} loading="lazy" decoding="async" />)}</div>}
-    {message.content && <p className="message-content">{message.content}</p>}
+    {message.content && (message.role === "assistant"
+      ? <Markdown text={message.content} />
+      : <p className="message-content">{message.content}</p>)}
     {!!sources.length && <div className="source-cards" aria-label="参考来源">
       <div className="trace-heading"><Globe size={13} /> 参考来源 <strong>{sources.length}</strong></div>
       <div className="source-links">{sources.map(source =>
@@ -162,6 +224,14 @@ const ChatMessage = memo(function ChatMessage({ message, streaming }: { message:
         </a>)}</div>
     </div>}
     {!message.content && !message.reasoning && streaming && <span className="thinking"><Loading />等待模型输出…</span>}
+    {message.role === "assistant" && !streaming && (message.metrics || message.content) && <footer className="message-footer">
+      {message.metrics && <span className="message-metrics" title={message.metrics.estimated ? "Token 数为本地估算（上游流未返回 usage）" : "Token 数来自上游 usage"}>
+        {message.metrics.ttftMs != null && <>TTFT <strong>{(message.metrics.ttftMs / 1000).toFixed(2)}s</strong> · </>}
+        {message.metrics.tokPerSec != null && <><strong>{message.metrics.tokPerSec.toFixed(1)}</strong> tok/s · </>}
+        <span>{message.metrics.estimated ? "~" : ""}{message.metrics.tokens} tok · {(message.metrics.elapsedMs / 1000).toFixed(1)}s</span>
+      </span>}
+      {message.content && <CopyButton text={message.content} label="复制" />}
+    </footer>}
   </article>;
 });
 
@@ -172,9 +242,11 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
   search: WebSearchConfig;
   searchChanged: (config: WebSearchConfig) => void;
 }) {
+  const initialSession = useRef<ReturnType<typeof loadSession> | null>(null);
+  if (!initialSession.current) initialSession.current = loadSession();
   const [models, setModels] = useState<CatalogModel[]>([]);
-  const [selected, setSelected] = useState("");
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [selected, setSelected] = useState(initialSession.current.model);
+  const [messages, setMessages] = useState<Message[]>(initialSession.current.messages);
   const [prompt, setPrompt] = useState("");
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -247,6 +319,10 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
   useLayoutEffect(() => {
     if (show && conversation.current) conversation.current.scrollTop = scrollTop.current;
   }, [show]);
+  useEffect(() => {
+    if (!streaming) saveSession(model, messages);
+  }, [model, messages, streaming]);
+
   useEffect(() => {
     // 仅当用户停留在底部附近时才跟随流式输出滚动，避免阅读/选择上文时被强行拽回底部。
     if (show && streaming && stickToBottom.current) last.current?.scrollIntoView({ block: "nearest" });
@@ -334,6 +410,11 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
     let unlistenConfirmation: (() => void) | undefined;
     let contentDelta = "";
     let reasoningDelta = "";
+    let totalContent = "";
+    let totalReasoning = "";
+    let reportedCompletionTokens: number | undefined;
+    const startedAt = performance.now();
+    let firstTokenAt: number | undefined;
     let timer: number | undefined;
     function flush() {
       clearTimeout(timer);
@@ -351,7 +432,7 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
       });
     }
     try {
-      if (agent) {
+      if (agent && isTauri()) {
         unlisten = await listen<AgentStep>("agent://step", ({ payload }) => {
           if (payload.run_id !== runId.current || controller.signal.aborted) return;
           setMessages(current => {
@@ -382,14 +463,42 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
         throw new Error(detail || `请求失败 · HTTP ${response.status}`);
       }
       await readEvents(response, delta => {
-        contentDelta += delta.content ?? "";
-        reasoningDelta += delta.reasoning_content ?? delta.reasoning ?? delta.thinking ?? "";
+        const textChunk = delta.content ?? "";
+        const reasonChunk = delta.reasoning_content ?? delta.reasoning ?? delta.thinking ?? "";
+        if ((textChunk || reasonChunk) && firstTokenAt === undefined) firstTokenAt = performance.now();
+        contentDelta += textChunk;
+        reasoningDelta += reasonChunk;
+        totalContent += textChunk;
+        totalReasoning += reasonChunk;
         if (timer === undefined) timer = window.setTimeout(flush, STREAM_RENDER_INTERVAL_MS);
+      }, usage => {
+        if (typeof usage.completion_tokens === "number" && usage.completion_tokens > 0) {
+          reportedCompletionTokens = usage.completion_tokens;
+        }
       });
     } catch (error) {
       if (!controller.signal.aborted) setError(toError(error));
     } finally {
       flush();
+      const elapsedMs = Math.max(1, performance.now() - startedAt);
+      const ttftMs = firstTokenAt != null ? Math.max(0, firstTokenAt - startedAt) : undefined;
+      const estimated = reportedCompletionTokens == null;
+      const tokens = reportedCompletionTokens ?? estimateTokens(totalContent + totalReasoning);
+      const genMs = ttftMs != null && elapsedMs - ttftMs > 50 ? elapsedMs - ttftMs : elapsedMs;
+      if (totalContent || totalReasoning) {
+        const metrics: ReplyMetrics = {
+          ttftMs,
+          elapsedMs,
+          tokens,
+          estimated,
+          tokPerSec: tokens > 0 ? tokens / (genMs / 1000) : undefined,
+        };
+        setMessages(current => {
+          const tail = current.at(-1);
+          if (!tail || tail.role !== "assistant") return current;
+          return [...current.slice(0, -1), { ...tail, metrics }];
+        });
+      }
       unlisten?.();
       unlistenConfirmation?.();
       setConfirmation(undefined);
@@ -417,6 +526,7 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
       setMessages([]);
       setImages([]);
       setError("");
+      localStorage.removeItem(SESSION_STORAGE_KEY);
       stickToBottom.current = true;
     }}><Trash2 size={15} />新对话</Button>} />
     <section className="chat-panel">
