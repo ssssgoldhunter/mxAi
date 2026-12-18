@@ -182,12 +182,12 @@
 .local-hero::before, .local-hero::after {
   content: ""; position: absolute; pointer-events: none;
 }
+/* 装饰收敛到 HUD 一处。hero 原来叠加了扫描线与斜纹两层纹样，
+   与 HUD 的仪表感竞争注意力；改为极淡的单层渐变，让内存仪表成为唯一焦点。 */
 .local-hero::before {
   inset: 0;
   z-index: -1;
-  background:
-    repeating-linear-gradient(0deg, transparent 0 3px, color-mix(in srgb, var(--accent), transparent 96%) 3px 4px),
-    repeating-linear-gradient(135deg, transparent 0 37px, color-mix(in srgb, var(--signal), transparent 90%) 37px 38px);
+  background: linear-gradient(105deg, color-mix(in srgb, var(--accent) 3%, transparent), transparent 46%);
 }
 .local-hero::after {
   width: 30px; height: 30px; top: -1px; right: -1px;
