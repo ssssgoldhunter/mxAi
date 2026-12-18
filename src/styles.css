@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
 :root {
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, "PingFang SC", monospace;
+  /* 界面文字改用系统字体（SF Pro），等宽字体只留给代码与数值。
+     全站等宽会让界面读起来像终端日志，不符合 macOS 应用的阅读预期。 */
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", system-ui, sans-serif;
   color: var(--text);
   color-scheme: dark;
   background: var(--base);
@@ -85,12 +87,16 @@
 
 * { box-sizing: border-box; }
 html, body, #root { block-size: 100%; overflow: clip; overscroll-behavior: none; }
-body { margin: 0; font-size: 14px; line-height: 1.5; }
+body { margin: 0; font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
 button, input, textarea, select { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: default; opacity: .46; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-code, pre { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-size: .86em; }
+code, pre, .model-meta strong, .gateway-address, .instance-tag strong, .memory-values strong {
+  font-family: "SF Mono", ui-monospace, Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+}
+code, pre { font-size: .92em; }
 svg { flex: none; }
 p, h1, h2, h3 { margin: 0; }
 
@@ -118,13 +124,13 @@ p, h1, h2, h3 { margin: 0; }
 .page[hidden] { display: none; }
 .page-content { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: none; scroll-padding-block: 8px; }
 .page-heading { display: flex; flex: none; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 15px; }
-.page-heading h1 { font-size: 27px; font-weight: 700; letter-spacing: .025em; }
-.page-heading p { margin-top: 4px; color: var(--muted); font-size: 13px; }
+.page-heading h1 { font-size: 26px; font-weight: 700; letter-spacing: -.021em; line-height: 1.15; }
+.page-heading p { margin-top: 3px; color: var(--muted); font-size: 13px; line-height: 1.4; }
 
 .button {
   display: inline-flex; flex: none; align-items: center; justify-content: center; gap: 6px;
   min-height: 33px; padding: 0 10px; border: 1px solid var(--border); border-radius: 0;
-  background: var(--raised); color: var(--text); font-size: 12px; font-weight: 600; white-space: nowrap;
+  background: var(--raised); color: var(--text); font-size: 13px; font-weight: 500; white-space: nowrap;
   transition: background .15s, border-color .15s, transform .06s;
 }
 .button:hover:not(:disabled) { background: var(--accent-surface); border-color: var(--signal); }
@@ -155,7 +161,7 @@ p, h1, h2, h3 { margin: 0; }
 .section-heading, .source-head { display: flex; align-items: center; gap: 11px; }
 .feature-icon, .model-icon { display: grid; flex: none; place-items: center; height: 37px; width: 37px; border-radius: 0; border: 1px solid var(--border); background: var(--accent-surface); color: var(--accent); }
 .section-heading h2, .inventory h2, .source-form h2, .source-head h2 { font-size: 15px; font-weight: 650; }
-.section-heading p { color: var(--muted); font-size: 12px; margin-top: 2px; }
+.section-heading p { color: var(--muted); font-size: 13px; margin-top: 2px; }
 .inventory { margin-top: 14px; }
 .inventory-title { display: flex; gap: 9px; align-items: center; margin-bottom: 10px; }
 .inventory-title > span { color: var(--dim); font-size: 11px; }
@@ -165,10 +171,10 @@ p, h1, h2, h3 { margin: 0; }
 .model-card-top { display: flex; align-items: center; gap: 11px; }
 .model-name { min-width: 0; }
 .model-name > div { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
-.model-name h3 { font-size: 14px; font-weight: 680; overflow-wrap: anywhere; }
+.model-name h3 { font-size: 16px; font-weight: 650; letter-spacing: -.011em; overflow-wrap: anywhere; }
 .model-name code, .source-name code { color: var(--muted); display: block; overflow: hidden; text-overflow: ellipsis; font-size: 11px; white-space: nowrap; margin-top: 2px; }
 .model-card-bottom { display: flex; justify-content: space-between; align-items: center; gap: 10px 12px; flex-wrap: wrap; margin-top: 8px; }
-.model-meta { display: flex; gap: 15px; color: var(--muted); font-size: 11px; }
+.model-meta { display: flex; gap: 16px; color: var(--muted); font-size: 12px; }
 /* 桌面宽度下把每张卡压成两行：第一行名称与状态，第二行元信息与操作。
    相比原来的上下三段堆叠，单卡约省 30px，一屏能看到全部模型。 */
 @media (min-width: 900px) {
