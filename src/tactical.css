@@ -4,19 +4,23 @@
  * unit badge, telemetry strip) while adopting Apple Liquid Glass functional-layer discipline and calm hierarchy.
  */
 
-/* Atmospheric ambient canvas — A.T. Field hexagonal lattice + EVA-02/00 warmth behind Liquid Glass bars */
+/* Atmospheric ambient canvas — Crisp A.T. Field hex lattice + precision 64px NERV coordinate grid */
 .workbench {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48.5' viewBox='0 0 56 48.5'%3E%3Cpath d='M14 0L28 0L35 12.12L28 24.25L14 24.25L7 12.12ZM42 24.25L56 24.25M0 24.25L7 12.12M35 12.12L49 12.12L56 24.25L49 36.37L35 36.37L28 24.25M14 24.25L7 36.37L14 48.5L28 48.5L35 36.37' fill='none' stroke='%23ff9560' stroke-opacity='0.048' stroke-width='0.8'/%3E%3C/svg%3E") 0 0 / 56px 48.5px,
-    radial-gradient(ellipse 65% 42% at 88% 4%, color-mix(in srgb, var(--mesh), transparent 80%), transparent 60%),
-    radial-gradient(ellipse 48% 36% at 10% 18%, color-mix(in srgb, var(--armor), transparent 88%), transparent 62%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48.5' viewBox='0 0 56 48.5'%3E%3Cpath d='M14 0L28 0L35 12.12L28 24.25L14 24.25L7 12.12ZM42 24.25L56 24.25M0 24.25L7 12.12M35 12.12L49 12.12L56 24.25L49 36.37L35 36.37L28 24.25M14 24.25L7 36.37L14 48.5L28 48.5L35 36.37' fill='none' stroke='%23ff813e' stroke-opacity='0.075' stroke-width='0.85'/%3E%3C/svg%3E") 0 0 / 56px 48.5px,
+    repeating-linear-gradient(0deg, transparent 0 63px, color-mix(in srgb, var(--mesh) 12%, transparent) 63px 64px),
+    repeating-linear-gradient(90deg, transparent 0 63px, color-mix(in srgb, var(--mesh) 12%, transparent) 63px 64px),
+    radial-gradient(ellipse 68% 45% at 88% 4%, color-mix(in srgb, var(--mesh), transparent 74%), transparent 60%),
+    radial-gradient(ellipse 50% 38% at 10% 18%, color-mix(in srgb, var(--armor), transparent 84%), transparent 62%),
     var(--base);
 }
 :root[data-theme="eva-00"] .workbench {
   background:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48.5' viewBox='0 0 56 48.5'%3E%3Cpath d='M14 0L28 0L35 12.12L28 24.25L14 24.25L7 12.12ZM42 24.25L56 24.25M0 24.25L7 12.12M35 12.12L49 12.12L56 24.25L49 36.37L35 36.37L28 24.25M14 24.25L7 36.37L14 48.5L28 48.5L35 36.37' fill='none' stroke='%239b6914' stroke-opacity='0.068' stroke-width='0.8'/%3E%3C/svg%3E") 0 0 / 56px 48.5px,
-    radial-gradient(ellipse 65% 42% at 88% 4%, color-mix(in srgb, var(--strong-fill), transparent 80%), transparent 62%),
-    radial-gradient(ellipse 46% 36% at 8% 16%, color-mix(in srgb, var(--armor), transparent 86%), transparent 64%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48.5' viewBox='0 0 56 48.5'%3E%3Cpath d='M14 0L28 0L35 12.12L28 24.25L14 24.25L7 12.12ZM42 24.25L56 24.25M0 24.25L7 12.12M35 12.12L49 12.12L56 24.25L49 36.37L35 36.37L28 24.25M14 24.25L7 36.37L14 48.5L28 48.5L35 36.37' fill='none' stroke='%23a67010' stroke-opacity='0.095' stroke-width='0.85'/%3E%3C/svg%3E") 0 0 / 56px 48.5px,
+    repeating-linear-gradient(0deg, transparent 0 63px, color-mix(in srgb, var(--mesh) 11%, transparent) 63px 64px),
+    repeating-linear-gradient(90deg, transparent 0 63px, color-mix(in srgb, var(--mesh) 11%, transparent) 63px 64px),
+    radial-gradient(ellipse 68% 45% at 88% 4%, color-mix(in srgb, var(--strong-fill), transparent 74%), transparent 62%),
+    radial-gradient(ellipse 48% 38% at 8% 16%, color-mix(in srgb, var(--armor), transparent 82%), transparent 64%),
     var(--base);
 }
 
@@ -34,35 +38,46 @@
   column-gap: 16px;
   padding: 0 18px;
   background:
-    linear-gradient(108deg, color-mix(in srgb, var(--armor) 13%, transparent), transparent 34%),
+    linear-gradient(108deg, color-mix(in srgb, var(--armor) 19%, transparent), transparent 36%),
     var(--glass-bg);
-  -webkit-backdrop-filter: blur(26px) saturate(155%);
-  backdrop-filter: blur(26px) saturate(155%);
-  border-bottom: 1px solid var(--glass-border);
+  -webkit-backdrop-filter: blur(24px) saturate(155%);
+  backdrop-filter: blur(24px) saturate(155%);
+  border-bottom: 1px solid var(--signal);
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
-    0 4px 20px rgba(0, 0, 0, 0.24);
+    0 4px 22px rgba(0, 0, 0, 0.34);
   position: relative;
   z-index: 5;
   isolation: isolate;
 }
 :root[data-theme="eva-00"] .tactical-hud {
   background:
-    linear-gradient(108deg, color-mix(in srgb, var(--armor) 12%, transparent), transparent 34%),
+    linear-gradient(108deg, color-mix(in srgb, var(--armor) 17%, transparent), transparent 36%),
     var(--glass-bg);
   box-shadow:
     inset 0 1px 0 var(--glass-highlight),
-    0 4px 18px rgba(72, 52, 18, 0.08);
+    0 4px 18px rgba(72, 50, 14, 0.12);
 }
 
-/* Subtle precision EVA armor hairline at top edge */
+/* Iconic EVA dual-tone armor rail + top-right tactical caution hatch */
 .tactical-hud::before {
   content: "";
   position: absolute;
   z-index: 1;
   inset: 0 0 auto;
-  height: 2px;
-  background: linear-gradient(90deg, var(--armor) 0 22%, var(--signal) 22% 34%, transparent 66%);
+  height: 3px;
+  background: linear-gradient(90deg, var(--armor) 0 28%, var(--signal) 28% 38%, var(--control-border) 38% 100%);
+  pointer-events: none;
+}
+.tactical-hud::after {
+  content: "";
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  right: 18px;
+  width: 78px;
+  height: 3px;
+  background: repeating-linear-gradient(125deg, var(--signal) 0 5px, transparent 5px 9px);
   pointer-events: none;
 }
 
@@ -123,8 +138,9 @@
 .tactical-identity img {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.28);
+  border-radius: 2px;
+  clip-path: polygon(0 0, 82% 0, 100% 18%, 100% 100%, 18% 100%, 0 82%);
+  box-shadow: 0 1px 6px rgba(0, 0, 0, 0.36);
 }
 .tactical-title {
   display: grid;
@@ -150,26 +166,28 @@
   display: inline-flex;
   gap: 2px;
   padding: 2px;
-  border-radius: 9px;
+  border-radius: 3px;
   background: var(--segment-track);
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--control-border);
 }
 .theme-selector .button {
   min-height: 28px;
   padding: 0 9px;
   border: 0;
-  border-radius: 7px;
+  border-radius: 2px;
   background: transparent;
   color: var(--muted);
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
   box-shadow: none;
 }
 .unit-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: var(--radius-pill);
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  transform: rotate(45deg);
   flex: none;
 }
 .unit-dot[data-unit="eva-00"] { background: #e4a622; }
@@ -254,7 +272,7 @@
 .memory-digit i { position: absolute; display: block; background: currentColor; opacity: 0.13; transition: opacity var(--dur-fast) ease-out; }
 .memory-digit i[data-lit="true"] {
   opacity: 1;
-  filter: drop-shadow(0 0 3px color-mix(in srgb, currentColor, transparent 58%));
+  filter: drop-shadow(0 0 4px color-mix(in srgb, currentColor, transparent 36%));
 }
 .memory-digit i:nth-child(1), .memory-digit i:nth-child(4), .memory-digit i:nth-child(7) {
   left: 2px; width: 8px; height: 2px; clip-path: polygon(0 50%, 16% 0, 84% 0, 100% 50%, 84% 100%, 16% 100%);
@@ -345,9 +363,15 @@
 .purge-button {
   min-height: 28px;
   padding: 0 10px;
-  font-size: 0.71875rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+.purge-button.danger {
+  background: repeating-linear-gradient(135deg,
+    color-mix(in srgb, var(--alarm) 18%, var(--panel)) 0 5px,
+    color-mix(in srgb, var(--alarm) 8%, var(--panel)) 5px 10px);
 }
 .purge-button:disabled { opacity: 0.44; }
 
@@ -358,22 +382,24 @@
   align-items: center;
   gap: 10px;
   min-width: 0;
-  min-height: 34px;
-  padding-block: 4px;
-  border-top: 1px solid var(--subtle);
+  min-height: 32px;
+  padding-block: 3px;
+  border-top: 1px solid var(--border);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-surface) 72%, transparent), transparent 58%);
 }
 .dock-label {
   display: inline-flex;
   align-items: center;
   flex: none;
-  padding: 3px 12px 3px 9px;
-  border-radius: 6px;
-  clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+  padding: 3px 14px 3px 9px;
+  border-radius: 0;
+  clip-path: polygon(0 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
   background: var(--strong-fill);
   color: var(--strong-ink);
+  font-family: var(--font-mono);
   font-size: 0.6875rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
+  font-weight: 750;
+  letter-spacing: 0.08em;
 }
 .instance-matrix {
   display: flex;
@@ -387,16 +413,18 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  min-height: 26px;
-  padding: 0 4px 0 9px;
-  background: color-mix(in srgb, var(--input) 84%, transparent);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-pill);
+  min-height: 25px;
+  padding: 0 3px 0 8px;
+  background: var(--input);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--control-border);
+  border-radius: 2px;
   font-size: 0.71875rem;
   color: var(--cyan);
 }
 .instance-tag[data-state="running"] {
-  border-color: color-mix(in srgb, var(--ready) 34%, var(--hairline));
+  border-left-color: var(--ready);
+  border-color: color-mix(in srgb, var(--ready) 40%, var(--border));
 }
 .instance-tag strong { color: var(--text); font-weight: 600; }
 .instance-tag button {
@@ -457,51 +485,50 @@
   animation: nervPulse 2.8s ease-in-out infinite;
 }
 
-/* MAGI 三贤者 Panel — Apple Precision Hardware × NERV Triad */
+/* MAGI 三贤者 Panel — Authentic NERV Interlocking Beveled Triad */
 .magi-panel {
-  --magi-trace: color-mix(in srgb, var(--signal) 46%, var(--border));
+  --magi-frame: color-mix(in srgb, var(--signal) 82%, var(--armor));
+  --magi-trace: color-mix(in srgb, var(--signal) 68%, var(--border));
   position: relative;
   display: grid;
   gap: 8px;
   margin-bottom: 2px;
-  padding: 10px 9px 9px;
-  border: 1px solid var(--border);
-  border-radius: 14px;
+  padding: 10px 8px 9px;
+  border: 1px solid var(--control-border);
+  border-left: 3px solid var(--armor);
+  border-radius: 3px;
   background:
-    radial-gradient(ellipse 90% 60% at 50% 0%, color-mix(in srgb, var(--accent-surface) 54%, transparent), transparent 72%),
-    color-mix(in srgb, var(--panel) 84%, transparent);
+    linear-gradient(150deg, color-mix(in srgb, var(--accent-surface) 64%, transparent), color-mix(in srgb, var(--panel) 88%, transparent) 72%);
   box-shadow:
     inset 0 1px 0 var(--card-specular),
-    0 2px 10px rgba(0, 0, 0, 0.10);
+    0 2px 12px rgba(0, 0, 0, 0.18);
 }
 .magi-panel::before,
 .magi-panel::after {
   content: "";
   position: absolute;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   pointer-events: none;
-  border-color: color-mix(in srgb, var(--signal) 56%, transparent);
 }
 .magi-panel::before {
-  top: 5px;
-  left: 5px;
-  border-top: 1.5px solid color-mix(in srgb, var(--signal) 56%, transparent);
-  border-left: 1.5px solid color-mix(in srgb, var(--signal) 56%, transparent);
-  border-top-left-radius: 5px;
+  top: 4px;
+  right: 4px;
+  border-top: 1.5px solid var(--signal);
+  border-right: 1.5px solid var(--signal);
 }
 .magi-panel::after {
-  right: 5px;
-  bottom: 5px;
-  border-right: 1.5px solid color-mix(in srgb, var(--signal) 56%, transparent);
-  border-bottom: 1.5px solid color-mix(in srgb, var(--signal) 56%, transparent);
-  border-bottom-right-radius: 5px;
+  right: 4px;
+  bottom: 4px;
+  border-right: 1.5px solid var(--signal);
+  border-bottom: 1.5px solid var(--signal);
 }
 :root[data-theme="eva-00"] .magi-panel {
-  --magi-trace: color-mix(in srgb, var(--signal) 48%, var(--border));
+  --magi-frame: color-mix(in srgb, var(--signal) 86%, var(--armor));
+  --magi-trace: color-mix(in srgb, var(--signal) 64%, var(--border));
   box-shadow:
     inset 0 1px 0 var(--card-specular),
-    0 2px 10px rgba(72, 52, 18, 0.05);
+    0 2px 10px rgba(72, 50, 14, 0.08);
 }
 .magi-head {
   display: flex;
@@ -591,36 +618,42 @@
 
 .magi-node {
   position: relative;
+  isolation: isolate;
   z-index: 1;
   display: grid;
   min-width: 0;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--panel) 94%, var(--raised));
+  border: 0;
+  border-radius: 0;
+  background: var(--magi-frame);
   color: var(--text);
   text-align: left;
-  box-shadow:
-    inset 0 1px 0 var(--card-specular),
-    0 1px 3px rgba(0, 0, 0, 0.14);
+  clip-path: var(--cell);
   transition:
     background var(--dur-fast) ease-out,
-    border-color var(--dur-fast) ease-out,
     color var(--dur-fast) ease-out,
-    box-shadow var(--dur-fast) ease-out,
+    filter var(--dur-fast) ease-out,
     transform 100ms ease-out;
 }
-:root[data-theme="eva-00"] .magi-node:not([aria-current="page"]) {
-  background: var(--panel);
-  box-shadow:
-    inset 0 1px 0 var(--card-specular),
-    0 1px 3px rgba(72, 52, 18, 0.07);
+.magi-node::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 1.5px;
+  clip-path: inherit;
+  background: color-mix(in srgb, var(--input) 88%, var(--accent-surface));
+  transition: background var(--dur-fast) ease-out;
 }
-.magi-node:hover {
-  background: color-mix(in srgb, var(--raised) 88%, var(--accent-surface));
-  border-color: var(--control-border);
+:root[data-theme="eva-00"] .magi-node:not([aria-current="page"])::before {
+  background: var(--panel);
+}
+.magi-node:hover::before {
+  background: color-mix(in srgb, var(--raised) 76%, var(--accent-surface));
 }
 .magi-node:active { transform: scale(0.975); }
-.magi-node:focus-visible { outline-offset: 2px; }
+.magi-node:focus-visible {
+  outline: none;
+  filter: drop-shadow(0 0 1px var(--text)) drop-shadow(0 0 6px var(--accent));
+}
 
 .magi-node-head {
   display: inline-flex;
@@ -630,7 +663,7 @@
 .magi-dot { display: none; }
 .magi-node-label {
   font-size: 0.71875rem;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--text);
   white-space: nowrap;
   overflow: hidden;
@@ -640,10 +673,10 @@
   font-style: normal;
   font-family: var(--font-mono);
   font-size: 0.53125rem;
-  font-weight: 600;
-  letter-spacing: 0.01em;
+  font-weight: 650;
+  letter-spacing: 0.02em;
   line-height: 1;
-  color: var(--dim);
+  color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -652,19 +685,20 @@
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   font-size: 0.875rem;
-  font-weight: 750;
+  font-weight: 800;
   line-height: 1;
   color: var(--text);
 }
 .magi-node[data-active="true"] strong { color: var(--ready); }
 
-/* Top primary MAGI node (Local · MELCHIOR-1) — centered triad apex */
+/* Top primary MAGI node (Local · MELCHIOR-1) — authentic EVA downward pentagon */
 .magi-local {
+  --cell: polygon(0 0, 100% 0, 100% 76%, 50% 100%, 0 76%);
   grid-column: 1 / -1;
   justify-self: center;
   width: 86%;
-  min-height: 44px;
-  padding: 6px 10px 5px;
+  min-height: 49px;
+  padding: 6px 11px 10px;
   grid-template-columns: auto 1fr auto;
   grid-template-rows: auto auto;
   align-items: center;
@@ -673,33 +707,41 @@
 .magi-local .magi-node-head { grid-column: 1; grid-row: 1; }
 .magi-local .magi-node-label { grid-column: 2; grid-row: 1; }
 .magi-local strong { grid-column: 3; grid-row: 1; justify-self: end; }
-.magi-local .magi-code { grid-column: 1 / -1; grid-row: 2; }
+.magi-local .magi-code { grid-column: 1 / -1; grid-row: 2; text-align: center; }
 
-/* Bottom twin MAGI nodes (LAN · BALTHASAR & Cloud · CASPER) */
+/* Bottom twin MAGI nodes (LAN · BALTHASAR & Cloud · CASPER) — beveled interlocking trapezoids */
+.magi-lan {
+  --cell: polygon(0 0, 82% 0, 100% 24%, 100% 100%, 0 100%);
+}
+.magi-cloud {
+  --cell: polygon(18% 0, 100% 0, 100% 100%, 0 100%, 0 24%);
+}
 .magi-lan, .magi-cloud {
   grid-template-columns: 1fr auto;
   grid-template-rows: auto auto auto;
   align-items: center;
   gap: 3px 4px;
-  min-height: 54px;
-  padding: 7px 7px 6px;
+  min-height: 58px;
+  padding: 9px 8px 6px;
 }
 .magi-lan .magi-node-head, .magi-cloud .magi-node-head { grid-column: 1; grid-row: 1; }
 .magi-lan strong, .magi-cloud strong { grid-column: 2; grid-row: 1; justify-self: end; }
 .magi-lan .magi-node-label, .magi-cloud .magi-node-label { grid-column: 1 / -1; grid-row: 2; }
 .magi-lan .magi-code, .magi-cloud .magi-code { grid-column: 1 / -1; grid-row: 3; }
 
-/* Active page state — unmistakable EVA-02/00 signature highlight */
+/* Active page state — high-energy glowing NERV block */
 .magi-node[aria-current="page"],
 .magi-node[aria-current="page"]:hover,
 :root[data-theme="eva-00"] .magi-node[aria-current="page"],
 :root[data-theme="eva-00"] .magi-node[aria-current="page"]:hover {
   background: var(--pick-fill);
-  border-color: color-mix(in srgb, var(--pick-fill), var(--accent) 32%);
   color: var(--pick-ink);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28),
-    0 3px 12px color-mix(in srgb, var(--pick-fill) 32%, transparent);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--pick-fill) 48%, transparent));
+}
+.magi-node[aria-current="page"]::before,
+.magi-node[aria-current="page"]:hover::before,
+:root[data-theme="eva-00"] .magi-node[aria-current="page"]::before {
+  background: transparent;
 }
 .magi-node[aria-current="page"] .magi-node-head,
 .magi-node[aria-current="page"] .magi-node-label,
@@ -708,7 +750,7 @@
 }
 .magi-node[aria-current="page"] .magi-code {
   color: var(--pick-ink);
-  opacity: 0.76;
+  opacity: 0.82;
 }
 
 /* ---------- Local Hero Showcase (Asuka EVA-02 / Rei EVA-00) ---------- */
@@ -779,11 +821,11 @@
 }
 .local-hero h1 {
   color: var(--text);
-  font-family: var(--font-display);
-  font-size: clamp(1.5rem, 2.5vw, 2rem);
-  font-weight: 750;
-  letter-spacing: -0.024em;
-  line-height: 1.12;
+  font-family: "DIN Condensed", var(--font-display);
+  font-size: clamp(1.75rem, 2.9vw, 2.35rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.08;
 }
 .local-hero-metrics {
   display: flex;
@@ -827,20 +869,31 @@
 }
 .eva-unit-serial {
   position: absolute;
-  right: 34%;
+  right: 33%;
   bottom: -14px;
   font-family: "DIN Condensed", var(--font-display);
-  font-size: clamp(5.2rem, 11vw, 8.4rem);
+  font-size: clamp(5.6rem, 11.5vw, 8.8rem);
   font-weight: 900;
   line-height: 0.85;
-  letter-spacing: -0.05em;
+  letter-spacing: -0.04em;
   color: var(--armor);
-  opacity: 0.13;
+  opacity: 0.20;
   user-select: none;
 }
 :root[data-theme="eva-00"] .eva-unit-serial {
   color: var(--signal);
-  opacity: 0.14;
+  opacity: 0.20;
+}
+.eva-illustration::after {
+  content: "";
+  position: absolute;
+  width: 14%;
+  min-width: 72px;
+  height: 6px;
+  bottom: 9px;
+  right: 12px;
+  background: repeating-linear-gradient(135deg, var(--signal) 0 5px, transparent 5px 9px);
+  opacity: 0.62;
 }
 .eva-illustration::before {
   content: "";
@@ -908,10 +961,9 @@
 .inventory-title h2::before {
   content: "";
   display: block;
-  width: 3px;
-  height: 14px;
-  border-radius: var(--radius-pill);
-  background: var(--signal);
+  width: 14px;
+  height: 9px;
+  background: repeating-linear-gradient(125deg, var(--signal) 0 3px, transparent 3px 5px);
 }
 
 .model-memory-warning {
@@ -938,7 +990,7 @@
 }
 
 @media (max-width: 800px) {
-  .magi-panel { gap: 6px; padding: 7px 4px; border-radius: 11px; }
+  .magi-panel { gap: 6px; padding: 7px 4px; border-radius: 3px; border-left-width: 2px; }
   .magi-panel::before, .magi-panel::after { display: none; }
   .magi-head { justify-content: center; padding: 0; }
   .magi-panel h2 { justify-content: center; font-size: 0.65rem; }
@@ -947,12 +999,12 @@
   .sidebar-footer-head { justify-content: center; }
   .magi-overview { grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(3, 32px); gap: 5px; }
   .magi-node, .magi-local, .magi-lan, .magi-cloud {
+    --cell: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
     grid-column: auto;
     grid-row: auto;
     width: 100%;
     min-height: 32px;
     padding: 0;
-    border-radius: 8px;
     display: flex;
     align-items: center;
     justify-content: center;
