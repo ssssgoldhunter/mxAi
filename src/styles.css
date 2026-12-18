@@ -26,154 +26,154 @@
   --space-6: 24px;
   --space-8: 32px;
 
-  --radius-xs: 6px;
-  --radius-sm: 9px;
-  --radius-md: 12px;
-  --radius-lg: 16px;
-  --radius-pill: 999px;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+  --radius-md: 4px;
+  --radius-lg: 4px;
+  --radius-pill: 3px;
 
   /* Motion */
-  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-fast: 150ms;
-  --dur-base: 260ms;
+  --ease-sheet: cubic-bezier(0.22, 0.84, 0.24, 1);
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
 
-  /* EVA-02 (Dark · 贰号机) — Surface Hierarchy */
-  --base: #0c090b;
-  --sidebar: #120c0f;
-  --panel: #171013;
-  --raised: #22171c;
-  --input: #110b0e;
-  --bg-elevated: #1c1317;
+  /* EVA-02 (Dark · 贰号机 · NERV Bridge Tactical) */
+  --base: #0a0709;
+  --sidebar: #10090c;
+  --panel: #150d11;
+  --raised: #201318;
+  --input: #0e080b;
+  --bg-elevated: #1a1014;
 
-  /* Borders & Hairlines (restrained, low-noise) */
-  --hairline: rgba(255, 210, 192, 0.10);
-  --border: rgba(255, 198, 176, 0.14);
-  --subtle: rgba(255, 198, 176, 0.08);
-  --control-border: rgba(255, 180, 140, 0.22);
-  --card-specular: rgba(255, 224, 206, 0.08);
+  /* Crisp NERV Structural Hairlines & Armor Borders */
+  --hairline: rgba(242, 120, 60, 0.22);
+  --border: rgba(214, 52, 58, 0.34);
+  --subtle: rgba(242, 120, 60, 0.14);
+  --control-border: rgba(248, 126, 62, 0.52);
+  --card-specular: rgba(255, 190, 138, 0.12);
 
   /* Interactive Fills */
-  --control-bg: rgba(255, 214, 196, 0.065);
-  --control-hover: rgba(255, 214, 196, 0.115);
-  --control-active: rgba(255, 214, 196, 0.155);
-  --segment-track: rgba(255, 205, 185, 0.075);
-  --segment-selected: #2e1b21;
-  --switch-off: rgba(255, 205, 185, 0.18);
-  --switch-thumb: #fffaf7;
+  --control-bg: rgba(248, 126, 62, 0.08);
+  --control-hover: rgba(248, 126, 62, 0.16);
+  --control-active: rgba(248, 126, 62, 0.24);
+  --segment-track: #0d070a;
+  --segment-selected: #33161d;
+  --switch-off: #120a0d;
+  --switch-thumb: #f4d8c8;
 
   /* Liquid Glass (Functional Layer ONLY) */
-  --glass-bg: rgba(24, 15, 19, 0.76);
-  --glass-sidebar-bg: rgba(18, 11, 15, 0.72);
-  --glass-surface-strong: rgba(25, 16, 20, 0.88);
-  --glass-border: rgba(255, 206, 184, 0.14);
-  --glass-highlight: rgba(255, 224, 206, 0.10);
+  --glass-bg: rgba(20, 11, 15, 0.80);
+  --glass-sidebar-bg: rgba(16, 9, 12, 0.78);
+  --glass-surface-strong: rgba(22, 13, 17, 0.92);
+  --glass-border: rgba(242, 118, 58, 0.32);
+  --glass-highlight: rgba(255, 188, 136, 0.14);
 
   /* Typography & Semantic Ink (all verified >= 4.5:1) */
-  --text: #f8ede8;
-  --muted: #cbb2ac;
-  --dim: #ab8f8a;
-  --accent: #ffb67c;
-  --accent-ink: #1a0a0c;
-  --accent-surface: #341920;
+  --text: #f9ede6;
+  --muted: #cfaea6;
+  --dim: #ac8a84;
+  --accent: #ffb66e;
+  --accent-ink: #17080a;
+  --accent-surface: #381820;
 
-  /* EVA-02 Armor & Signal Roles */
-  --armor: #d62b35;
-  --signal: #f2783c;
-  --ready: #7be5a8;
-  --cyan: #ffd2aa;
-  --alarm: #ff7e82;
-  --strong-fill: #b8242e;
+  /* EVA-02 Armor & High-Energy Signal Roles */
+  --armor: #df252e;
+  --signal: #ff712e;
+  --ready: #64f0a2;
+  --cyan: #ffd09e;
+  --alarm: #ff7076;
+  --strong-fill: #bd202a;
   --strong-ink: #fff6f2;
-  --mesh: #8f3523;
-  --idle: #8f9fa3;
-  --pending: #f4c26c;
-  --warn-bg: #34291c;
-  --warn-border: rgba(246, 204, 132, 0.34);
-  --warn-ink: #f6cc84;
-  --backdrop: rgba(6, 4, 6, 0.64);
-  --hazard-a: #2c1215;
-  --hazard-b: #351619;
-  --hazard-ink: #ffd6c4;
-  --hazard-strong: #ffa077;
-  --pick-fill: #f2783c;
-  --pick-ink: #1a0a0c;
+  --mesh: #a83721;
+  --idle: #899ba0;
+  --pending: #f6c25e;
+  --warn-bg: #362818;
+  --warn-border: rgba(246, 198, 108, 0.48);
+  --warn-ink: #f8cc7c;
+  --backdrop: rgba(6, 3, 5, 0.70);
+  --hazard-a: #2f1014;
+  --hazard-b: #3b1518;
+  --hazard-ink: #ffd8c4;
+  --hazard-strong: #ff9c6e;
+  --pick-fill: #ff712e;
+  --pick-ink: #17080a;
 
   /* Elevation Shadows */
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.32), 0 8px 24px rgba(0, 0, 0, 0.22);
-  --shadow-segment: 0 1px 3px rgba(0, 0, 0, 0.38), inset 0 1px 0 rgba(255, 224, 206, 0.10);
-  --shadow-sheet: 0 22px 64px rgba(0, 0, 0, 0.56), 0 4px 16px rgba(0, 0, 0, 0.32);
-  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.44);
+  --shadow-card: 0 2px 6px rgba(0, 0, 0, 0.42), 0 10px 24px rgba(0, 0, 0, 0.24);
+  --shadow-segment: 0 0 0 1px var(--signal), inset 0 1px 0 rgba(255, 210, 170, 0.18);
+  --shadow-sheet: 0 22px 60px rgba(0, 0, 0, 0.64), 0 0 0 1px rgba(255, 113, 46, 0.24);
+  --shadow-toast: 0 12px 32px rgba(0, 0, 0, 0.50);
 }
 
 :root[data-theme="eva-00"] {
   color-scheme: light;
 
-  /* EVA-00 (Light · 零号机) — Warm Porcelain & Champagne Hierarchy */
-  --base: #f5f1e8;
-  --sidebar: #eee8da;
-  --panel: #fffdf9;
-  --raised: #f3ecdc;
-  --input: #f8f3e7;
-  --bg-elevated: #faf6ed;
+  /* EVA-00 (Light · 零号机 · NERV Prototype Blueprint) */
+  --base: #f4efe2;
+  --sidebar: #ece4d2;
+  --panel: #fffdf6;
+  --raised: #f2e8d2;
+  --input: #f8f2e3;
+  --bg-elevated: #f9f3e5;
 
-  /* Borders & Hairlines */
-  --hairline: rgba(94, 72, 34, 0.11);
-  --border: rgba(124, 93, 42, 0.16);
-  --subtle: rgba(124, 93, 42, 0.10);
-  --control-border: rgba(148, 106, 36, 0.28);
+  /* Crisp Architectural Ochre-Gold Hairlines */
+  --hairline: rgba(176, 122, 24, 0.24);
+  --border: rgba(176, 124, 30, 0.38);
+  --subtle: rgba(164, 118, 34, 0.18);
+  --control-border: rgba(196, 134, 20, 0.56);
   --card-specular: rgba(255, 255, 255, 0.90);
 
   /* Interactive Fills */
-  --control-bg: rgba(122, 92, 42, 0.065);
-  --control-hover: rgba(122, 92, 42, 0.115);
-  --control-active: rgba(122, 92, 42, 0.165);
-  --segment-track: rgba(122, 92, 42, 0.095);
-  --segment-selected: #fffdf9;
-  --switch-off: rgba(114, 96, 66, 0.24);
+  --control-bg: rgba(196, 134, 20, 0.08);
+  --control-hover: rgba(196, 134, 20, 0.16);
+  --control-active: rgba(196, 134, 20, 0.24);
+  --segment-track: #eadfc7;
+  --segment-selected: #fffdf6;
+  --switch-off: #e6dac0;
   --switch-thumb: #ffffff;
 
   /* Liquid Glass (Functional Layer ONLY) */
-  --glass-bg: rgba(251, 247, 238, 0.78);
-  --glass-sidebar-bg: rgba(242, 236, 222, 0.76);
-  --glass-surface-strong: rgba(255, 252, 245, 0.90);
-  --glass-border: rgba(148, 108, 42, 0.18);
-  --glass-highlight: rgba(255, 255, 255, 0.85);
+  --glass-bg: rgba(249, 243, 229, 0.82);
+  --glass-sidebar-bg: rgba(238, 230, 212, 0.80);
+  --glass-surface-strong: rgba(255, 252, 244, 0.94);
+  --glass-border: rgba(186, 128, 22, 0.34);
+  --glass-highlight: rgba(255, 255, 255, 0.88);
 
   /* Typography & Semantic Ink (all verified >= 4.5:1) */
-  --text: #211d18;
-  --muted: #5d5042;
-  --dim: #685b48;
-  --accent: #7e4a08;
-  --accent-ink: #211506;
-  --accent-surface: #f4e3be;
+  --text: #1f1b15;
+  --muted: #5a4c3d;
+  --dim: #665844;
+  --accent: #7c4806;
+  --accent-ink: #1e1304;
+  --accent-surface: #f4dfae;
 
   /* EVA-00 Armor & Signal Roles */
-  --armor: #d49118;
-  --signal: #c98910;
-  --ready: #126d47;
-  --cyan: #1c5a58;
-  --alarm: #9e2b2d;
-  --strong-fill: #e4a622;
-  --strong-ink: #1f1404;
-  --mesh: #c4912d;
-  --idle: #536065;
-  --pending: #9e640b;
-  --warn-bg: #f5e2b9;
-  --warn-border: rgba(168, 124, 38, 0.42);
-  --warn-ink: #5b3d05;
-  --backdrop: rgba(34, 26, 15, 0.30);
-  --hazard-a: #fae2d7;
-  --hazard-b: #f6dad0;
-  --hazard-ink: #6b230d;
-  --hazard-strong: #8a3512;
-  --pick-fill: #d69716;
-  --pick-ink: #1d1304;
+  --armor: #dc9414;
+  --signal: #d1890c;
+  --ready: #0f6e46;
+  --cyan: #155d5b;
+  --alarm: #a0282b;
+  --strong-fill: #e8a81c;
+  --strong-ink: #1e1304;
+  --mesh: #c99224;
+  --idle: #505e64;
+  --pending: #9e6308;
+  --warn-bg: #f6e0b0;
+  --warn-border: rgba(176, 124, 28, 0.50);
+  --warn-ink: #5a3b04;
+  --backdrop: rgba(34, 24, 10, 0.34);
+  --hazard-a: #fbe0d4;
+  --hazard-b: #f6d5c8;
+  --hazard-ink: #6b220c;
+  --hazard-strong: #8d3310;
+  --pick-fill: #dca016;
+  --pick-ink: #1c1203;
 
   /* Elevation Shadows */
-  --shadow-card: 0 1px 2px rgba(72, 52, 18, 0.06), 0 6px 20px rgba(72, 52, 18, 0.05);
-  --shadow-segment: 0 1px 3px rgba(72, 52, 18, 0.14), 0 1px 1px rgba(72, 52, 18, 0.08);
-  --shadow-sheet: 0 20px 54px rgba(52, 38, 14, 0.20), 0 4px 14px rgba(52, 38, 14, 0.10);
-  --shadow-toast: 0 10px 28px rgba(52, 38, 14, 0.14);
+  --shadow-card: 0 1px 3px rgba(72, 50, 14, 0.08), 0 6px 18px rgba(72, 50, 14, 0.06);
+  --shadow-segment: 0 0 0 1px var(--signal), 0 1px 3px rgba(72, 50, 14, 0.14);
+  --shadow-sheet: 0 20px 50px rgba(52, 36, 10, 0.22), 0 0 0 1px rgba(196, 134, 20, 0.30);
+  --shadow-toast: 0 10px 26px rgba(52, 36, 10, 0.16);
 }
 
 /* ---------- Base & Typography ---------- */
@@ -317,19 +317,20 @@ p, h1, h2, h3 { margin: 0; }
 
 .gateway-dot, .state-dot {
   display: inline-block;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--radius-pill);
+  width: 6px;
+  height: 6px;
+  border-radius: 1px;
+  transform: rotate(45deg);
   background: var(--idle);
   flex: none;
 }
 .gateway-dot[data-live=true], .state-dot.running {
   background: var(--ready);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--ready) 65%, transparent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--ready) 78%, transparent);
 }
 .state-dot.starting {
   background: var(--pending);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--pending) 65%, transparent);
+  box-shadow: 0 0 9px color-mix(in srgb, var(--pending) 78%, transparent);
 }
 
 /* ---------- Workspace & Page Framing ---------- */
@@ -377,14 +378,25 @@ p, h1, h2, h3 { margin: 0; }
   -webkit-mask-image: linear-gradient(to bottom, transparent 0, black 10px, black 100%);
 }
 .page-heading {
+  position: relative;
   display: flex;
   flex: none;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
   margin-bottom: var(--space-4);
-  padding-bottom: var(--space-3);
-  border-bottom: 1px solid var(--subtle);
+  padding: 2px 0 var(--space-3) 14px;
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent-surface) 44%, transparent), transparent 56%);
+}
+.page-heading::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: linear-gradient(180deg, var(--signal), var(--armor));
 }
 .page-eyebrow {
   display: inline-flex;
@@ -453,12 +465,14 @@ p, h1, h2, h3 { margin: 0; }
 }
 .button.primary {
   background: var(--strong-fill);
-  border-color: color-mix(in srgb, var(--strong-fill), var(--accent) 28%);
+  border-color: var(--signal);
   color: var(--strong-ink);
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.24),
-    0 1px 3px rgba(0, 0, 0, 0.22);
+    0 2px 8px color-mix(in srgb, var(--strong-fill) 36%, transparent);
 }
 .button.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--strong-fill), var(--signal) 18%);
@@ -518,13 +532,15 @@ p, h1, h2, h3 { margin: 0; }
 /* ---------- Content Layer Cards (NO Liquid Glass — crisp tonal elevation) ---------- */
 .model-card, .source-card, .source-form, .chat-panel, .log-panel {
   border: 1px solid var(--border);
+  border-top-color: var(--control-border);
   border-radius: var(--radius-lg);
-  background: var(--panel);
+  background:
+    linear-gradient(125deg, color-mix(in srgb, var(--armor) 7%, transparent), transparent 44%),
+    var(--panel);
   box-shadow:
     inset 0 1px 0 var(--card-specular),
     var(--shadow-card);
 }
-
 .section-heading, .source-head {
   display: flex;
   align-items: center;
@@ -536,10 +552,11 @@ p, h1, h2, h3 { margin: 0; }
   place-items: center;
   height: 36px;
   width: 36px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--hairline);
-  background: color-mix(in srgb, var(--accent-surface) 65%, var(--raised));
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--control-border);
+  background: color-mix(in srgb, var(--accent-surface) 74%, var(--raised));
   color: var(--accent);
+  clip-path: polygon(0 0, calc(100% - 6px) 0, 100% 6px, 100% 100%, 6px 100%, 0 calc(100% - 6px));
 }
 .section-heading h2, .inventory h2, .source-form h2, .source-head h2 {
   font-size: 0.9375rem;
@@ -696,7 +713,7 @@ textarea:focus-visible {
 }
 textarea { resize: vertical; }
 
-/* Native macOS Capsule Switch */
+/* NERV Mechanical Tactical Switch (precision rocker, >= 28px hit target) */
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -709,16 +726,17 @@ textarea { resize: vertical; }
 }
 .toggle input {
   position: relative;
-  width: 34px;
+  width: 36px;
   height: 20px;
   flex: none;
   appearance: none;
   -webkit-appearance: none;
-  border: 0;
-  border-radius: var(--radius-pill);
+  border: 1px solid var(--control-border);
+  border-radius: 2px;
   background: var(--switch-off);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.35);
   cursor: pointer;
-  transition: background 200ms ease-out;
+  transition: background 180ms ease-out, border-color 180ms ease-out, box-shadow 180ms ease-out;
 }
 /* Expanded invisible hit region to keep standalone switches comfortably >= 28px */
 .toggle input::after {
@@ -731,18 +749,22 @@ textarea { resize: vertical; }
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  background: var(--switch-thumb);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28), 0 0.5px 1px rgba(0, 0, 0, 0.16);
-  transition: transform 220ms var(--ease-sheet);
+  width: 14px;
+  height: 14px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--muted) 72%, var(--switch-thumb));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 1px 2px rgba(0, 0, 0, 0.32);
+  transition: transform 180ms var(--ease-sheet), background 180ms ease-out;
 }
 .toggle input:checked {
-  background: var(--signal);
+  background: color-mix(in srgb, var(--signal) 26%, var(--input));
+  border-color: var(--signal);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--signal) 34%, transparent), inset 0 1px 2px rgba(0, 0, 0, 0.28);
 }
 .toggle input:checked::before {
-  transform: translateX(14px);
+  transform: translateX(16px);
+  background: var(--signal);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.38), 0 0 6px color-mix(in srgb, var(--signal) 65%, transparent);
 }
 .toggle input:disabled {
   cursor: default;
@@ -1212,8 +1234,9 @@ textarea { resize: vertical; }
   max-height: calc(100dvh - 40px);
   margin: auto;
   padding: 0;
-  border: 1px solid var(--glass-border);
-  border-radius: 18px;
+  border: 1px solid var(--control-border);
+  border-top: 2px solid var(--signal);
+  border-radius: var(--radius-md);
   background: var(--glass-surface-strong);
   -webkit-backdrop-filter: blur(28px) saturate(160%);
   backdrop-filter: blur(28px) saturate(160%);
@@ -1425,21 +1448,21 @@ textarea { resize: vertical; }
 }
 .usage-range .inventory-title { margin-bottom: 0; }
 
-/* macOS Segmented Controls (.range-control & .segments) */
+/* Tactical Segmented Controls (.range-control & .segments) */
 .range-control, .segments {
   display: inline-flex;
   flex-wrap: wrap;
   gap: 2px;
-  padding: 3px;
-  border-radius: 10px;
+  padding: 2px;
+  border-radius: var(--radius-sm);
   background: var(--segment-track);
-  border: 1px solid var(--subtle);
+  border: 1px solid var(--border);
 }
 .range-control .button, .segments .button {
   min-height: 28px;
   padding: 0 10px;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--radius-xs);
   background: transparent;
   color: var(--muted);
   font-size: 0.78125rem;
@@ -1679,10 +1702,11 @@ textarea { resize: vertical; }
   color: var(--muted);
 }
 
-/* Agent Capability Capsules (all >= 28px macOS default hit target) */
+/* Agent Capability Capsules (beveled NERV tactical chips, >= 28px hit target) */
 .agent-capsules { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 6px; }
 .agent-capsules .button {
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-xs);
+  clip-path: polygon(0 0, calc(100% - 5px) 0, 100% 5px, 100% 100%, 5px 100%, 0 calc(100% - 5px));
   font-size: 0.75rem;
   min-height: 28px;
   padding: 0 11px;
