@@ -8,9 +8,92 @@ use std::path::{Path, PathBuf};
 pub const DEFAULT_CONTEXT_LENGTH: u32 = 32768;
 pub const DEFAULT_MAX_TOKENS: u32 = 4096;
 
-const SETTINGS_PATH: &str = "/Users/limeng/workspaces/LocalAI/config/settings.yaml";
 const DEFAULT_MODEL: &str = "UD-Q5_K_XL/Qwen4-35B-A3B-UD-Q5_K_XL-00001-of-00002.gguf";
-pub const DEFAULT_SKILLS_DIR: &str = "/Users/limeng/workspaces/LocalAI/skills";
+
+fn home_dir() -> PathBuf {
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("USERPROFILE")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("C:\\Users\\Public"))
+    }
+    #[cfg(not(target_os = "windows"))]
+    {
+        std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("/tmp"))
+    }
+}
+
+/// mixAi 数据根目录：
+/// - 优先读取环境变量 `MIXAI_WORKSPACE`（须为绝对路径）
+/// - macOS：若 `~/workspaces/LocalAI` 已存在则平滑沿用，否则使用 `~/Library/Application Support/mixAi`
+/// - Windows：`%LOCALAPPDATA%\mixAi`
+/// - 其他平台：`~/.config/mixAi`
+pub fn mixai_root() -> PathBuf {
+    if let Some(dir) = std::env::var_os("MIXAI_WORKSPACE").filter(|v| !v.is_empty()) {
+        let path = PathBuf::from(dir);
+        if path.is_absolute() {
+            return path;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let home = home_dir();
+        let legacy = home.join("workspaces").join("LocalAI");
+        if legacy.exists() {
+            return legacy;
+        }
+        home.join("Library").join("Application Support").join("mixAi")
+    }
+    #[cfg(target_os = "windows")]
+    {
+        std::env::var_os("LOCALAPPDATA")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| home_dir().join("AppData").join("Local"))
+            .join("mixAi")
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        home_dir().join(".config").join("mixAi")
+    }
+}
+
+fn settings_path() -> PathBuf {
+    mixai_root().join("config").join("settings.yaml")
+}
+
+fn llama_binary_path() -> PathBuf {
+    #[cfg(target_os = "macos")]
+    {
+        let homebrew = PathBuf::from("/opt/homebrew/bin/llama-server");
+        if homebrew.exists() {
+            return homebrew;
+        }
+        let usr_local = PathBuf::from("/usr/local/bin/llama-server");
+        if usr_local.exists() {
+            return usr_local;
+        }
+        homebrew
+    }
+    #[cfg(target_os = "windows")]
+    {
+        mixai_root().join("bin").join("llama-server.exe")
+    }
+    #[cfg(all(not(target_os = "macos"), not(target_os = "windows")))]
+    {
+        PathBuf::from("/usr/local/bin/llama-server")
+    }
+}
+
+fn default_skills_dir() -> Option<String> {
+    Some(mixai_root().join("skills").to_string_lossy().into_owned())
+}
+
+/// 用量数据库文件路径，跟随 [`mixai_root`] 的平台约定。
+pub fn usage_db_path() -> PathBuf {
+    mixai_root().join("data").join("usage.db")
+}
 
 pub const SEARCH_SCHEMA_VERSION: u32 = 1;
 pub const DEFAULT_JINA_PREFIX: &str = "https://r.jina.ai/";
@@ -569,10 +652,10 @@ pub struct ModelPreset {
 
 impl Default for Config {
     fn default() -> Self {
-        let root = Path::new("/Users/limeng/workspaces/LocalAI");
+        let root = mixai_root();
         let proxy_port = 18080;
         Self {
-            llama_binary: "/opt/homebrew/bin/llama-server".into(),
+            llama_binary: llama_binary_path(),
             models_dir: root.join("models"),
             model_dirs: vec![root.join("models").to_string_lossy().into_owned()],
             logs_dir: root.join("logs"),
@@ -611,10 +694,6 @@ impl Default for Config {
     }
 }
 
-fn default_skills_dir() -> Option<String> {
-    Some(DEFAULT_SKILLS_DIR.into())
-}
-
 impl Default for ModelPreset {
     fn default() -> Self {
         Self {
@@ -642,7 +721,8 @@ impl Default for ModelPreset {
 
 impl Config {
     pub fn load_or_create() -> Result<Self, String> {
-        let config: Self = match fs::read_to_string(SETTINGS_PATH) {
+        let path = settings_path();
+        let config: Self = match fs::read_to_string(&path) {
             Ok(contents) => {
                 let document: serde_yaml::Value =
                     serde_yaml::from_str(&contents).map_err(|err| err.to_string())?;
@@ -684,7 +764,7 @@ impl Config {
                 config.save()?;
                 config
             }
-            Err(err) => return Err(format!("Cannot read {SETTINGS_PATH}: {err}")),
+            Err(err) => return Err(format!("Cannot read {}: {err}", path.display())),
         };
         config.validate()?;
         Ok(config)
@@ -692,18 +772,23 @@ impl Config {
 
     pub fn save(&self) -> Result<(), String> {
         self.validate()?;
-        let path = Path::new(SETTINGS_PATH);
+        let path = settings_path();
         let directory = path.parent().expect("settings path is absolute");
         let contents = serde_yaml::to_string(self).map_err(|err| err.to_string())?;
         let write = || -> io::Result<()> {
             fs::create_dir_all(directory)?;
             let mut file = tempfile::NamedTempFile::new_in(directory)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                file.as_file().set_permissions(fs::Permissions::from_mode(0o600))?;
+            }
             file.write_all(contents.as_bytes())?;
             file.as_file().sync_all()?;
-            file.persist(path)?;
+            file.persist(&path)?;
             Ok(())
         };
-        write().map_err(|err| format!("Cannot write {SETTINGS_PATH}: {err}"))
+        write().map_err(|err| format!("Cannot write {}: {err}", path.display()))
     }
 
     pub fn validate(&self) -> Result<(), String> {

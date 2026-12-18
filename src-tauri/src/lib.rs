@@ -232,9 +232,14 @@ async fn open_external_url(url: String) -> Result<(), String> {
     }
     let safe = parsed.to_string();
     tokio::task::spawn_blocking(move || {
+        #[cfg(target_os = "windows")]
+        let status = std::process::Command::new("cmd")
+            .args(["/C", "start", ""])
+            .arg(&safe)
+            .status();
         #[cfg(target_os = "macos")]
         let status = std::process::Command::new("/usr/bin/open").arg(&safe).status();
-        #[cfg(not(target_os = "macos"))]
+        #[cfg(not(any(target_os = "macos", target_os = "windows")))]
         let status = std::process::Command::new("xdg-open").arg(&safe).status();
         status
             .map_err(|err| err.to_string())
@@ -526,7 +531,7 @@ fn start_backend(app: &tauri::App) -> Result<(), String> {
         }
     })?;
     let monitor = CloudMonitor::default();
-    let usage_db = match usage_db::UsageDb::open(std::path::Path::new(usage_db::USAGE_DB_PATH)) {
+    let usage_db = match usage_db::UsageDb::open(&config::usage_db_path()) {
         Ok(db) => Some(db),
         Err(err) => {
             eprintln!("Cannot open local usage database: {err}");

@@ -16,7 +16,7 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["app", "dmg"],
-    "icon": ["icons/icon.png", "icons/icon.icns"]
+    "targets": ["app", "dmg", "nsis", "msi"],
+    "icon": ["icons/icon.png", "icons/icon.icns", "icons/app.ico"]
   }
 }

@@ -1,4 +1,4 @@
-use crate::config::{Config, DEFAULT_SKILLS_DIR};
+use crate::config::Config;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File, OpenOptions};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -31,8 +31,13 @@ pub struct Skill {
     pub valid: bool,
 }
 
-fn root(config: &Config) -> &Path {
-    Path::new(config.skills_dir.as_deref().unwrap_or(DEFAULT_SKILLS_DIR))
+fn root(config: &Config) -> PathBuf {
+    let fallback = Config::default().skills_dir.unwrap_or_default();
+    let directory = match &config.skills_dir {
+        Some(dir) if !dir.is_empty() => dir.clone(),
+        _ => fallback,
+    };
+    PathBuf::from(directory)
 }
 
 pub fn directory(config: &Config) -> Result<PathBuf, String> {

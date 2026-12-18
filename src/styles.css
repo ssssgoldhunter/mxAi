@@ -933,6 +933,88 @@ textarea { resize: vertical; }
   margin-bottom: 4px;
 }
 .message-content, .reasoning p { white-space: pre-wrap; }
+.message-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid var(--subtle);
+}
+.message-metrics {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 0.6875rem;
+  color: var(--dim);
+}
+.message-metrics strong { color: var(--accent); font-weight: 650; }
+.message-footer .button { min-height: 28px; padding: 0 9px; font-size: 0.75rem; }
+
+/* Markdown rendering inside Playground assistant replies */
+.markdown { display: grid; gap: 8px; line-height: 1.58; }
+.markdown p { margin: 0; }
+.markdown .md-h { margin: 4px 0 0; font-weight: 650; letter-spacing: -0.01em; color: var(--text); }
+.markdown .md-h1 { font-size: 1.0625rem; }
+.markdown .md-h2 { font-size: 0.96875rem; }
+.markdown .md-h3, .markdown .md-h4 { font-size: 0.875rem; color: var(--accent); }
+.markdown ul, .markdown ol { margin: 0; padding-left: 1.35rem; display: grid; gap: 4px; }
+.markdown blockquote {
+  margin: 0;
+  padding: 6px 11px;
+  border-left: 2.5px solid var(--signal);
+  border-radius: 0 var(--radius-xs) var(--radius-xs) 0;
+  background: color-mix(in srgb, var(--input) 75%, transparent);
+  color: var(--muted);
+}
+.markdown hr { border: 0; border-top: 1px solid var(--subtle); margin: 4px 0; }
+.markdown .md-inline-code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--input);
+  border: 1px solid var(--subtle);
+  color: var(--cyan);
+}
+.markdown .md-link {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown .md-code-block {
+  border: 1px solid var(--subtle);
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  overflow: hidden;
+}
+.markdown .md-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 8px 4px 11px;
+  border-bottom: 1px solid var(--subtle);
+  background: color-mix(in srgb, var(--raised) 55%, var(--input));
+}
+.markdown .md-code-head > span {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--muted);
+  text-transform: lowercase;
+}
+.markdown .md-code-head .button { min-height: 28px; padding: 0 8px; font-size: 0.71875rem; }
+.markdown .md-code-block pre {
+  margin: 0;
+  padding: 10px 12px;
+  overflow-x: auto;
+  font-size: 0.78125rem;
+  line-height: 1.5;
+  color: var(--text);
+}
+.markdown .md-table-wrap { overflow-x: auto; border: 1px solid var(--subtle); border-radius: var(--radius-sm); }
+.markdown table { width: 100%; border-collapse: collapse; font-size: 0.78125rem; }
+.markdown th, .markdown td { padding: 6px 10px; border-top: 1px solid var(--subtle); text-align: left; }
+.markdown thead th { border-top: 0; background: var(--input); color: var(--muted); font-weight: 600; }
 .reasoning {
   color: var(--muted);
   background: var(--input);
@@ -977,26 +1059,72 @@ textarea { resize: vertical; }
 
 .log-panel header {
   display: flex;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
   align-items: center;
-  padding: 11px 14px;
+  padding: 9px 14px;
   border-bottom: 1px solid var(--subtle);
   background: color-mix(in srgb, var(--raised) 60%, var(--panel));
   color: var(--accent);
 }
-.log-panel header span { margin-left: auto; color: var(--muted); font-size: 0.75rem; font-family: var(--font-mono); }
-.log-panel pre {
+.log-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+.log-search {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  min-height: 28px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--input);
+  color: var(--muted);
+}
+.log-search input {
+  width: 170px;
+  min-height: 26px;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 0.75rem;
+}
+.log-search input:focus-visible { box-shadow: none; border-color: transparent; outline: none; }
+.log-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.log-panel header > span { color: var(--muted); font-size: 0.75rem; font-family: var(--font-mono); }
+.log-stream {
   flex: 1;
   min-height: 0;
-  margin: 0;
   overflow: auto;
   overscroll-behavior: none;
   background: var(--input);
-  padding: 14px;
+  padding: 10px 14px;
+  font-family: var(--font-mono);
+  font-size: 0.78125rem;
+  line-height: 1.55;
+  color: var(--text);
+}
+.log-line {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  color: var(--text);
-  line-height: 1.55;
+  padding: 1px 4px;
+  border-radius: 4px;
+}
+.log-line[data-level="error"] {
+  color: var(--alarm);
+  background: color-mix(in srgb, var(--alarm) 10%, transparent);
+}
+.log-line[data-level="warn"] {
+  color: var(--warn-ink);
+  background: color-mix(in srgb, var(--warn-bg) 55%, transparent);
 }
 
 /* ---------- Floating Toast (Liquid Glass Functional Layer) ---------- */

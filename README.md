@@ -11,6 +11,6 @@ pnpm install --frozen-lockfile
 pnpm tauri dev
 ```
 
-运行 `pnpm tauri build` 可生成 `src-tauri/target/release/bundle/` 下的应用和安装镜像。本机 GGUF 推理依赖 `llama-server`。当前默认配置路径为 `/Users/limeng/workspaces/LocalAI/config/settings.yaml`，在其他账户或目录中使用时，请调整 `src-tauri/src/config.rs` 中的工作区路径。
+运行 `pnpm tauri build` 可生成 `src-tauri/target/release/bundle/` 下的应用和安装镜像（macOS / Windows 共用同一跨平台主干代码）。本机 GGUF 推理依赖 `llama-server`。数据目录默认自动解析：优先读取 `MIXAI_WORKSPACE` 环境变量；macOS 若存在 `~/workspaces/LocalAI` 会自动沿用，否则使用 `~/Library/Application Support/mixAi`；Windows 使用 `%LOCALAPPDATA%\mixAi`。
 
 EVA-02 主题的明日香线稿位于 `src/assets/asuka-portrait-lineart.png`，来自 [DSH EVA 主题](https://github.com/seaison/dsh-plugin-eva-theme)。角色与素材的权利说明见[原项目 NOTICE](https://github.com/seaison/dsh-plugin-eva-theme/blob/main/NOTICE.md)。

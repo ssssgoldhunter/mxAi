@@ -4,7 +4,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react"
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { Activity, Gauge, MemoryStick, MessagesSquare, PanelLeft, Plug, ScrollText, Settings, Terminal, Trash2, TriangleAlert, X } from "lucide-react";
+import { Activity, Download, Gauge, MemoryStick, MessagesSquare, PanelLeft, Plug, ScrollText, Search, Settings, Terminal, Trash2, TriangleAlert, X } from "lucide-react";
 import { createRoot } from "react-dom/client";
 import brand from "../src-tauri/icons/icon.png";
 import { commands, formatGb, gatewayUrl, toError, usePolling, type Config, type InstanceAlert, type Model, type SettingsPatch, type Status, type WebSearchConfig } from "./api";
@@ -324,31 +324,71 @@ function StatusBar({ status, config, error, theme, changeTheme, sidebarCollapsed
   </header>;
 }
 
+function logLevel(line: string): "error" | "warn" | "info" {
+  if (/\b(error|err|fatal|panic|oom|out of memory|failed|exception)\b/i.test(line)) return "error";
+  if (/\b(warn|warning|deprecated|timeout|retry)\b/i.test(line)) return "warn";
+  return "info";
+}
+
 function Logs() {
   const { value, error } = usePolling(commands.logs, 1000);
   const [hiddenLines, setHiddenLines] = useState<string[]>();
   const [clearError, setClearError] = useState("");
-  const panel = useRef<HTMLPreElement>(null);
+  const [query, setQuery] = useState("");
+  const [alertsOnly, setAlertsOnly] = useState(false);
+  const panel = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
   const lines = value === hiddenLines ? [] : value ?? [];
+  const keyword = query.trim().toLowerCase();
+  const visibleLines = lines.filter(line => {
+    if (alertsOnly && logLevel(line) === "info") return false;
+    if (keyword && !line.toLowerCase().includes(keyword)) return false;
+    return true;
+  });
   useEffect(() => {
     if (panel.current && stick.current) panel.current.scrollTop = panel.current.scrollHeight;
-  }, [value]);
+  }, [visibleLines.length, value]);
   async function clear() {
     try { await commands.clearLogs(); setHiddenLines(value); setClearError(""); }
     catch (error) { setClearError(toError(error)); }
   }
+  function exportLog() {
+    if (!visibleLines.length) return;
+    const blob = new Blob([visibleLines.join("\n") + "\n"], { type: "text/plain;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const stamp = new Date().toISOString().replace(/[:T]/g, "-").slice(0, 16);
+    link.href = url;
+    link.download = `mixai-llama-${stamp}.log`;
+    link.click();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
   return <>
     <Head code="NERV // SYSTEM LOG" title="运行日志" subtitle="实时查看本机 llama-server 的最近 300 行输出。" actions={<div className="actions">
-      <CopyButton text={lines.join("\n")} /><Button disabled={!lines.length} onClick={() => void clear()}><Trash2 size={15} />清空视图</Button>
+      <CopyButton text={visibleLines.join("\n")} />
+      <Button disabled={!visibleLines.length} onClick={exportLog}><Download size={15} />导出 .log</Button>
+      <Button disabled={!lines.length} onClick={() => void clear()}><Trash2 size={15} />清空视图</Button>
     </div>} />
     {(clearError || error) && <p className="inline-error">{clearError || error}</p>}
     <section className="log-panel">
-      <header><Terminal size={17} /><strong>llama-server</strong><span>{lines.length} / 300</span></header>
-      {lines.length ? <pre ref={panel} tabIndex={0} onScroll={event => {
+      <header>
+        <Terminal size={17} /><strong>llama-server</strong>
+        <div className="log-toolbar">
+          <label className="log-search">
+            <Search size={13} aria-hidden="true" />
+            <input type="search" value={query} placeholder="过滤关键字…" aria-label="过滤日志关键字"
+              onChange={event => setQuery(event.target.value)} />
+          </label>
+          <Toggle checked={alertsOnly} onChange={setAlertsOnly}>仅错误/警告</Toggle>
+        </div>
+        <span>{keyword || alertsOnly ? `${visibleLines.length} / ${lines.length}` : `${lines.length} / 300`}</span>
+      </header>
+      {visibleLines.length ? <div ref={panel} className="log-stream" role="log" tabIndex={0} onScroll={event => {
         const element = event.currentTarget;
         stick.current = element.scrollHeight - element.scrollTop - element.clientHeight < 25;
-      }}>{lines.join("\n")}</pre> : <Empty icon={<Terminal size={23} />} title="暂无日志" detail="本机模型启动后，运行输出会显示在这里。" />}
+      }}>
+        {visibleLines.map((line, index) => <div key={index} className="log-line" data-level={logLevel(line)}>{line}</div>)}
+      </div> : <Empty icon={<Terminal size={23} />} title={lines.length ? "无匹配日志" : "暂无日志"} detail={lines.length ? "尝试放宽搜索条件或关闭错误筛选。" : "本机模型启动后，运行输出会显示在这里。"} />}
     </section>
   </>;
 }
