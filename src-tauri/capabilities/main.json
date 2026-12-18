@@ -1,5 +1,5 @@
 {
   "identifier": "main",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-set-theme", "dialog:allow-open"]
+  "permissions": ["core:default", "core:window:allow-set-theme", "core:window:allow-start-dragging", "core:window:allow-toggle-maximize", "dialog:allow-open"]
 }

@@ -11,7 +11,7 @@
   },
   "app": {
     "windows": [
-      { "label": "main", "title": "mixAi", "width": 1160, "height": 790, "minWidth": 700, "minHeight": 520, "theme": "Dark" }
+      { "label": "main", "title": "mixAi", "width": 1160, "height": 790, "minWidth": 700, "minHeight": 520, "theme": "Dark", "titleBarStyle": "Overlay", "hiddenTitle": true }
     ]
   },
   "bundle": {

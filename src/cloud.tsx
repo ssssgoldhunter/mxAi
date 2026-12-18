@@ -45,7 +45,7 @@ export function CloudPage({ config, save }: { config: Config; save: Save }) {
   }
 
   return <>
-    <Head title="云端 API" subtitle="云端模型与服务商额度" actions={providers.length > 0 && <div className="actions">
+    <Head code="MAGI-03 · CASPER // CLOUD API" title="云端 API" subtitle="云端模型与服务商额度" actions={providers.length > 0 && <div className="actions">
       <Button onClick={() => setExpanded(providers.map(provider => provider.id))}>全部展开</Button>
       <Button onClick={() => setExpanded([])}>全部折叠</Button>
     </div>} />

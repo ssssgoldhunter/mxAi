@@ -52,7 +52,7 @@ export function LanPage({ nodes, save, overrides, saveOverride }: {
   }
 
   return <>
-    <Head title="局域网节点" subtitle="连接局域网模型，查看推理状态和网关模型 ID。" actions={
+    <Head code="MAGI-02 · BALTHASAR // LAN NODE" title="局域网节点" subtitle="连接局域网模型，查看推理状态和网关模型 ID。" actions={
       <Button kind="primary" disabled={saving} onClick={() => editDraft({
         id: createId(), name: "", base_url: "http://", api_key: "", admin_token: "", no_auto_v1: false, enabled: false,
       })}><Plus size={16} />添加节点</Button>

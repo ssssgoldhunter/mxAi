@@ -39,7 +39,7 @@ export function PortSettings({ config, save }: { config: Config; save: (ports: S
   }
 
   return <>
-    <Head title="设置" subtitle="修改端口后重启 mixAi 生效。" />
+    <Head code="NERV // SYSTEM CONFIG" title="设置" subtitle="修改端口后重启 mixAi 生效。" />
     <div className="page-content settings-grid">
       <form className="source-form" onSubmit={event => void submit(event)}>
         <h2>本地服务端口</h2>

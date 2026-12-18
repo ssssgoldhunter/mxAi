@@ -115,7 +115,7 @@ export function UsagePage({ providers }: { providers: CloudProvider[] }) {
   }
 
   return <>
-    <Head title="额度与流量监控" subtitle="余额、套餐剩余量和用量均来自云端服务商。" actions={
+    <Head code="NERV // TELEMETRY & QUOTA" title="额度与流量监控" subtitle="余额、套餐剩余量和用量均来自云端服务商。" actions={
       <Button kind="primary" disabled={refreshing} onClick={() => void refreshAll()}>{refreshing ? <Loading /> : <RefreshCw size={15} />}刷新全部额度</Button>} />
     <div className="page-content">
       {(error || quotas.error) && <p className="inline-error" role="alert">{error || quotas.error}</p>}
@@ -134,8 +134,8 @@ export function UsagePage({ providers }: { providers: CloudProvider[] }) {
 
       <section className="inventory">
         <div className="usage-range"><div className="inventory-title"><h2>服务商用量</h2></div>
-          <div className="range-control" aria-label="统计时间范围">
-            {ranges.map(({ id, label }) => <Button key={id} kind={id === range ? "primary" : "quiet"} aria-pressed={id === range} onClick={() => setRange(id)}>{label}</Button>)}
+          <div className="range-control" role="group" aria-label="统计时间范围">
+            {ranges.map(({ id, label }) => <Button key={id} kind="quiet" aria-pressed={id === range} onClick={() => setRange(id)}>{label}</Button>)}
           </div>
         </div>
         {loading && <p className="muted-small">正在读取服务商用量…</p>}

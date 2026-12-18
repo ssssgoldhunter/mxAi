@@ -31,6 +31,7 @@ export function LocalPage({ theme, config, status, models, refresh, save, load, 
   const [removed, setRemoved] = useState<string[]>([]);
   const [savingStartup, setSavingStartup] = useState(false);
   const visibleModels = models.filter(model => !removed.includes(model.relative_path));
+  const runningCount = status?.instances.filter(instance => instance.state === "running").length ?? 0;
   const missingStartupModel = config.auto_load_on_startup && !models.some(model => model.relative_path === config.active_model);
 
   async function changeStartup(modelId?: string) {
@@ -56,16 +57,22 @@ export function LocalPage({ theme, config, status, models, refresh, save, load, 
   return <>
     <header className="local-hero">
       <div className="local-hero-main">
-        <div className="unit-mark">{theme === "eva-00" ? "EVA-00 / 零号機" : "EVA-02 / 弐号機"}</div>
+        <div className="unit-mark">{theme === "eva-00" ? "EVA-00 / 零号機 · PROTOTYPE" : "EVA-02 / 弐号機 · PRODUCTION"}</div>
         <h1>本机模型</h1>
-        <div className="local-hero-metrics"><span><strong>{visibleModels.length}</strong> 个 GGUF 模型</span></div>
+        <div className="local-hero-metrics">
+          <span><strong>{visibleModels.length}</strong> 个 GGUF 模型</span>
+          <span><strong className="metric-active">{runningCount}</strong> 个运行中</span>
+        </div>
         <div className="actions">
           <Button onClick={() => setDialog("directories")}><FolderOpen size={15} />扫描目录管理</Button>
           <Button onClick={() => setDialog("services")}><Radio size={15} />发现本机服务</Button>
           <Button onClick={rescan} aria-label="重新扫描模型" title="重新扫描模型"><RefreshCw size={15} /></Button>
         </div>
       </div>
-      <div className="eva-illustration" aria-hidden="true"><i /><span /></div>
+      <div className="eva-illustration" aria-hidden="true">
+        <b className="eva-unit-serial">{theme === "eva-00" ? "00" : "02"}</b>
+        <i /><span />
+      </div>
     </header>
     {dialog === "directories" && <DirectoryDialog config={config} save={save} close={() => setDialog(undefined)} />}
     {dialog === "services" && <ServiceDialog config={config} register={register} save={save} close={() => setDialog(undefined)} />}

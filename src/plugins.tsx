@@ -228,7 +228,7 @@ export default memo(function PluginsPage({ search, searchChanged }: { search: We
     finally { setBusy(""); }
   }
   return <>
-    <Head title="技能与插件" subtitle="配置 Agent 可用的联网搜索、Skills 和 MCP Server。" actions={<Button disabled={!!busy} onClick={() => void perform("refresh", refresh)}><RefreshCw size={16} />刷新</Button>} />
+    <Head code="NERV // AGENT PLUGINS" title="技能与插件" subtitle="配置 Agent 可用的联网搜索、Skills 和 MCP Server。" actions={<Button disabled={!!busy} onClick={() => void perform("refresh", refresh)}><RefreshCw size={16} />刷新</Button>} />
     <div className="page-content">
       {error && <p className="inline-error" role="alert">{error}</p>}
       <div className="plugin-grid">

@@ -412,7 +412,7 @@ export default memo(function Playground({ port, active, webEnabled, search, sear
   if (!show) return null;
 
   return <>
-    <Head title="对话测试" subtitle="通过 mixAi 网关验证任意已纳管模型的流式回复。" actions={<Button disabled={streaming || !messages.length} onClick={() => {
+    <Head code="NERV // DIALOGUE CONSOLE" title="对话测试" subtitle="通过 mixAi 网关验证任意已纳管模型的流式回复。" actions={<Button disabled={streaming || !messages.length} onClick={() => {
       imageUrls.current.forEach(releaseImage);
       setMessages([]);
       setImages([]);

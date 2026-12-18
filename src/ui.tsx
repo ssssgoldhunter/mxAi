@@ -6,8 +6,8 @@ export function Button({ className = "", kind = "secondary", ...props }: ButtonH
   return <button type="button" className={`button ${kind} ${className}`} {...props} />;
 }
 
-export function Head({ title, subtitle, actions }: { title: string; subtitle: string; actions?: ReactNode }) {
-  return <header className="page-heading"><div><h1>{title}</h1><p>{subtitle}</p></div>{actions}</header>;
+export function Head({ title, subtitle, actions, code }: { title: string; subtitle: string; actions?: ReactNode; code?: string }) {
+  return <header className="page-heading"><div>{code && <span className="page-eyebrow">{code}</span>}<h1>{title}</h1><p>{subtitle}</p></div>{actions}</header>;
 }
 
 export function Empty({ icon, title, detail }: { icon: ReactNode; title: string; detail: string }) {
@@ -62,7 +62,9 @@ export function Modal({ title, close, side = false, children }: { title: string;
     dialog?.showModal();
     return () => dialog?.close();
   }, []);
-  return <dialog ref={element} className={`modal ${side ? "inspector" : ""}`} aria-label={title} onCancel={event => { event.preventDefault(); close(); }}>
+  return <dialog ref={element} className={`modal ${side ? "inspector" : ""}`} aria-label={title}
+    onClick={event => { if (event.target === element.current) close(); }}
+    onCancel={event => { event.preventDefault(); close(); }}>
     <header className="modal-head"><h2>{title}</h2><Button kind="quiet" aria-label="关闭" onClick={close}><X size={17} /></Button></header>
     <div className="modal-body">{children}</div>
   </dialog>;
